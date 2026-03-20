@@ -325,6 +325,52 @@ app.post("/api/schedules", asyncHandler(async (req, res) => {
   res.json({ success: true });
 }));
 
+app.delete("/api/schedules", asyncHandler(async (req, res) => {
+  const supabase = getSupabase();
+  const { date, dept_code } = req.body;
+
+  if (!date || !dept_code) {
+    return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  const { data: existingRow, error: existingError } = await supabase
+    .from("schedules")
+    .select("file_path")
+    .eq("date", date)
+    .eq("dept_code", dept_code)
+    .maybeSingle();
+
+  if (existingError) {
+    return res.status(500).json({ error: existingError.message });
+  }
+
+  if (!existingRow) {
+    return res.status(404).json({ error: "Schedule not found" });
+  }
+
+  if (existingRow.file_path) {
+    const { error: storageError } = await supabase.storage
+      .from(getStorageBucket())
+      .remove([existingRow.file_path]);
+
+    if (storageError) {
+      return res.status(500).json({ error: storageError.message });
+    }
+  }
+
+  const { error: deleteError } = await supabase
+    .from("schedules")
+    .delete()
+    .eq("date", date)
+    .eq("dept_code", dept_code);
+
+  if (deleteError) {
+    return res.status(500).json({ error: deleteError.message });
+  }
+
+  res.json({ success: true });
+}));
+
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   const message = err instanceof Error ? err.message : "Unknown error";
   console.error(message);

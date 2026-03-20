@@ -90,6 +90,7 @@ export default function App() {
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [isSavingDepts, setIsSavingDepts] = useState(false);
   const [isSavingSchedule, setIsSavingSchedule] = useState(false);
+  const [isDeletingSchedule, setIsDeletingSchedule] = useState(false);
   const [error, setError] = useState("");
 
   const fetchDepartments = async () => {
@@ -353,6 +354,42 @@ export default function App() {
       console.error("Failed to save schedule", err);
     } finally {
       setIsSavingSchedule(false);
+    }
+  };
+
+  const handleDeleteSchedule = async () => {
+    if (!activeDept) return;
+
+    const ok = window.confirm("해당 일정과 첨부파일을 완전히 삭제하시겠습니까?");
+    if (!ok) return;
+
+    setIsDeletingSchedule(true);
+    try {
+      const res = await fetch('/api/schedules', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          date: formatDate(selectedDate),
+          dept_code: activeDept.code,
+        }),
+      });
+
+      if (res.ok) {
+        await fetchSchedules(formatDate(selectedDate));
+        setEditContent("");
+        setEditFileName("");
+        setEditFileData("");
+        setIsEditorOpen(false);
+        setActiveDept(null);
+      } else {
+        const body = await res.json().catch(() => ({}));
+        alert("삭제 실패: " + (body.error || `HTTP ${res.status}`));
+      }
+    } catch (err) {
+      console.error("Failed to delete schedule", err);
+      alert("삭제 중 오류가 발생했습니다. 네트워크 연결을 확인해 주세요.");
+    } finally {
+      setIsDeletingSchedule(false);
     }
   };
 
@@ -683,6 +720,18 @@ export default function App() {
                   >
                     취소
                   </button>
+                  <button
+                    onClick={handleDeleteSchedule}
+                    disabled={isDeletingSchedule || isSavingSchedule}
+                    className={`flex-1 px-6 py-3 rounded-xl font-bold transition-colors flex items-center justify-center gap-2 ${
+                      isDeletingSchedule || isSavingSchedule
+                        ? 'bg-red-300 text-white cursor-not-allowed'
+                        : 'bg-red-500 text-white hover:bg-red-600'
+                    }`}
+                  >
+                    <Trash2 size={18} />
+                    {isDeletingSchedule ? '삭제 중...' : '삭제'}
+                  </button>
                   <label className="flex-1 cursor-pointer">
                     <input 
                       type="file" 
@@ -696,7 +745,7 @@ export default function App() {
                   </label>
                   <button
                     onClick={handleSave}
-                    disabled={isSavingSchedule}
+                    disabled={isSavingSchedule || isDeletingSchedule}
                     className={`flex-1 px-6 py-3 rounded-xl font-bold transition-all shadow-lg flex items-center justify-center gap-2 ${
                       isSavingSchedule 
                         ? 'bg-blue-600 text-white scale-95' 

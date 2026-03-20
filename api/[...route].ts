@@ -337,6 +337,52 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 			return json(res, 200, { success: true });
 		}
 
+		if (pathname === "/api/schedules" && method === "DELETE") {
+			const body = parseBody(req.body);
+			const { date, dept_code } = body;
+
+			if (!date || !dept_code) {
+				return json(res, 400, { error: "Missing required fields" });
+			}
+
+			const { data: existingRow, error: existingError } = await supabase
+				.from("schedules")
+				.select("file_path")
+				.eq("date", date)
+				.eq("dept_code", dept_code)
+				.maybeSingle();
+
+			if (existingError) {
+				return json(res, 500, { error: existingError.message });
+			}
+
+			if (!existingRow) {
+				return json(res, 404, { error: "Schedule not found" });
+			}
+
+			if (existingRow.file_path) {
+				const { error: storageError } = await supabase.storage
+					.from(getStorageBucket())
+					.remove([existingRow.file_path]);
+
+				if (storageError) {
+					return json(res, 500, { error: storageError.message });
+				}
+			}
+
+			const { error: deleteError } = await supabase
+				.from("schedules")
+				.delete()
+				.eq("date", date)
+				.eq("dept_code", dept_code);
+
+			if (deleteError) {
+				return json(res, 500, { error: deleteError.message });
+			}
+
+			return json(res, 200, { success: true });
+		}
+
 		return json(res, 404, { error: "Not found" });
 	} catch (error) {
 		const message = error instanceof Error ? error.message : "Unknown error";
