@@ -75,6 +75,7 @@ export default function App() {
   const [isRepairModalOpen, setIsRepairModalOpen] = useState(false);
   const [repairEditData, setRepairEditData] = useState<RepairEntry | null>(null);
   const [isSavingRepair, setIsSavingRepair] = useState(false);
+  const [isDeletingRepair, setIsDeletingRepair] = useState(false);
   const [meals, setMeals] = useState<any[]>([]);
   const [academicSchedules, setAcademicSchedules] = useState<any[]>([]);
   const [isLoadingMeals, setIsLoadingMeals] = useState(false);
@@ -178,6 +179,34 @@ export default function App() {
       console.error("Failed to save repair", err);
     } finally {
       setIsSavingRepair(false);
+    }
+  };
+
+  const handleDeleteRepair = async () => {
+    if (!repairEditData?.id) return;
+
+    const ok = window.confirm("해당 수리신청 항목을 영구 삭제하시겠습니까?");
+    if (!ok) return;
+
+    setIsDeletingRepair(true);
+    try {
+      const res = await fetch(`/api/repairs/${repairEditData.id}`, {
+        method: 'DELETE',
+      });
+
+      if (res.ok) {
+        setIsRepairModalOpen(false);
+        setRepairEditData(null);
+        fetchRepairs();
+      } else {
+        const body = await res.json().catch(() => ({}));
+        alert("삭제 실패: " + (body.error || `HTTP ${res.status}`));
+      }
+    } catch (err) {
+      console.error("Failed to delete repair", err);
+      alert("삭제 중 오류가 발생했습니다. 네트워크 연결을 확인해 주세요.");
+    } finally {
+      setIsDeletingRepair(false);
     }
   };
 
@@ -852,9 +881,24 @@ export default function App() {
                   >
                     취소
                   </button>
+                  {repairEditData.id && (
+                    <button
+                      type="button"
+                      onClick={handleDeleteRepair}
+                      disabled={isSavingRepair || isDeletingRepair}
+                      className={`flex-1 px-6 py-3 rounded-xl font-bold transition-colors flex items-center justify-center gap-2 ${
+                        isSavingRepair || isDeletingRepair
+                          ? 'bg-red-300 text-white cursor-not-allowed'
+                          : 'bg-red-500 text-white hover:bg-red-600'
+                      }`}
+                    >
+                      <Trash2 size={18} />
+                      {isDeletingRepair ? '삭제 중...' : '삭제'}
+                    </button>
+                  )}
                   <button
                     type="submit"
-                    disabled={isSavingRepair}
+                    disabled={isSavingRepair || isDeletingRepair}
                     className={`flex-1 px-6 py-3 rounded-xl font-bold transition-all shadow-lg flex items-center justify-center gap-2 ${
                       isSavingRepair 
                         ? 'bg-blue-600 text-white scale-95' 
