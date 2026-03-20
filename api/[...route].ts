@@ -1,3 +1,344 @@
-import app from "../server";
+import { createClient } from "@supabase/supabase-js";
 
-export default app;
+type ApiRequest = {
+	method?: string;
+	url?: string;
+	body?: unknown;
+};
+
+type ApiResponse = {
+	status: (code: number) => ApiResponse;
+	json: (body: unknown) => void;
+	send: (body: string) => void;
+	setHeader: (name: string, value: string) => void;
+	end: (body?: string) => void;
+};
+
+const initialDepts = [
+	{ code: "001", name: "교장" },
+	{ code: "002", name: "교감" },
+	{ code: "003", name: "교무기획부" },
+	{ code: "004", name: "교수학습지원부" },
+	{ code: "005", name: "교육연구부" },
+	{ code: "006", name: "생활안전교육부" },
+	{ code: "007", name: "상담복지부" },
+	{ code: "008", name: "과학정보교육부" },
+	{ code: "009", name: "체육보건교육부" },
+	{ code: "010", name: "진로진학부" },
+	{ code: "011", name: "1학년부" },
+	{ code: "012", name: "2학년부" },
+	{ code: "013", name: "3학년부" },
+	{ code: "014", name: "행정실" },
+	{ code: "015", name: "공지사항" },
+];
+
+const sanitizeFileName = (name: string) => name.replace(/[^a-zA-Z0-9._-]/g, "_");
+
+const parseDataUrl = (value: string) => {
+	const match = value.match(/^data:(.+);base64,(.+)$/);
+	if (!match) {
+		return null;
+	}
+
+	return { mimeType: match[1], base64: match[2] };
+};
+
+const getEnv = (name: string) => {
+	const value = process.env[name];
+	if (!value) {
+		throw new Error(`${name} must be set.`);
+	}
+
+	return value;
+};
+
+const getStorageBucket = () => process.env.SUPABASE_STORAGE_BUCKET || "attachments";
+
+const getSupabase = () => {
+	return createClient(getEnv("SUPABASE_URL"), getEnv("SUPABASE_SERVICE_ROLE_KEY"), {
+		auth: { persistSession: false, autoRefreshToken: false },
+	});
+};
+
+const getPublicUrl = (filePath: string) => {
+	const { data } = getSupabase().storage.from(getStorageBucket()).getPublicUrl(filePath);
+	return data.publicUrl;
+};
+
+const ensureDefaultDepartments = async () => {
+	const supabase = getSupabase();
+	const { count, error } = await supabase
+		.from("departments")
+		.select("code", { count: "exact", head: true });
+
+	if (error) {
+		throw error;
+	}
+
+	if ((count || 0) === 0) {
+		const { error: insertError } = await supabase.from("departments").insert(initialDepts as never);
+		if (insertError) {
+			throw insertError;
+		}
+	}
+};
+
+const parseBody = (body: unknown) => {
+	if (typeof body === "string") {
+		try {
+			return JSON.parse(body);
+		} catch {
+			throw new Error("Invalid JSON body");
+		}
+	}
+
+	if (body && typeof body === "object") {
+		return body as Record<string, any>;
+	}
+
+	return {} as Record<string, any>;
+};
+
+const json = (res: ApiResponse, statusCode: number, body: unknown) => {
+	res.status(statusCode).json(body);
+};
+
+export default async function handler(req: ApiRequest, res: ApiResponse) {
+	try {
+		const method = req.method || "GET";
+		const url = new URL(req.url || "/", "https://ogeumnest.vercel.app");
+		const pathname = url.pathname;
+		const supabase = getSupabase();
+
+		if (pathname === "/api/departments" && method === "GET") {
+			await ensureDefaultDepartments();
+			const { data, error } = await supabase
+				.from("departments")
+				.select("code, name")
+				.order("code", { ascending: true });
+
+			if (error) {
+				return json(res, 500, { error: error.message });
+			}
+
+			return json(res, 200, data || []);
+		}
+
+		if (pathname === "/api/departments" && method === "POST") {
+			const body = parseBody(req.body);
+			const departments = Array.isArray(body.departments) ? body.departments : null;
+
+			if (!departments) {
+				return json(res, 400, { error: "Invalid data" });
+			}
+
+			const sanitized = departments
+				.map((dept: { code: string; name: string }) => ({
+					code: String(dept.code || "").trim(),
+					name: String(dept.name || "").trim(),
+				}))
+				.filter((dept: { code: string; name: string }) => dept.code && dept.name);
+
+			const { error: deleteError } = await supabase.from("departments").delete().neq("code", "");
+			if (deleteError) {
+				return json(res, 500, { error: deleteError.message });
+			}
+
+			if (sanitized.length > 0) {
+				const { error: insertError } = await supabase.from("departments").insert(sanitized as never);
+				if (insertError) {
+					return json(res, 500, { error: insertError.message });
+				}
+			}
+
+			return json(res, 200, { success: true });
+		}
+
+		if (pathname === "/api/repairs" && method === "GET") {
+			const { data, error } = await supabase
+				.from("repairs")
+				.select("id, date, content, location, applicant, is_completed, created_at")
+				.order("date", { ascending: false })
+				.order("id", { ascending: false });
+
+			if (error) {
+				return json(res, 500, { error: error.message });
+			}
+
+			const normalized = (data || []).map((row: any) => ({
+				...row,
+				is_completed: !!row.is_completed,
+			}));
+
+			return json(res, 200, normalized);
+		}
+
+		if (pathname === "/api/repairs" && method === "POST") {
+			const body = parseBody(req.body);
+			const { id, date, content, location, applicant } = body;
+
+			if (!date || !content || !location || !applicant) {
+				return json(res, 400, { error: "Missing required fields" });
+			}
+
+			if (id) {
+				const { error } = await supabase
+					.from("repairs")
+					.update({ date, content, location, applicant } as never)
+					.eq("id", id);
+
+				if (error) {
+					return json(res, 500, { error: error.message });
+				}
+
+				return json(res, 200, { success: true });
+			}
+
+			const { error } = await supabase.from("repairs").insert({
+				date,
+				content,
+				location,
+				applicant,
+				is_completed: false,
+			} as never);
+
+			if (error) {
+				return json(res, 500, { error: error.message });
+			}
+
+			return json(res, 200, { success: true });
+		}
+
+		const repairToggleMatch = pathname.match(/^\/api\/repairs\/([^/]+)\/toggle$/);
+		if (repairToggleMatch && method === "PATCH") {
+			const body = parseBody(req.body);
+			const { error } = await supabase
+				.from("repairs")
+				.update({ is_completed: !!body.is_completed } as never)
+				.eq("id", repairToggleMatch[1]);
+
+			if (error) {
+				return json(res, 500, { error: error.message });
+			}
+
+			return json(res, 200, { success: true });
+		}
+
+		const repairDeleteMatch = pathname.match(/^\/api\/repairs\/([^/]+)$/);
+		if (repairDeleteMatch && method === "DELETE") {
+			const { error } = await supabase.from("repairs").delete().eq("id", repairDeleteMatch[1]);
+
+			if (error) {
+				return json(res, 500, { error: error.message });
+			}
+
+			return json(res, 200, { success: true });
+		}
+
+		const scheduleGetMatch = pathname.match(/^\/api\/schedules\/([^/]+)$/);
+		if (scheduleGetMatch && method === "GET") {
+			const { data, error } = await supabase
+				.from("schedules")
+				.select("id, date, dept_code, dept_name, content, file_name, file_path, file_data, updated_at")
+				.eq("date", scheduleGetMatch[1])
+				.order("dept_code", { ascending: true });
+
+			if (error) {
+				return json(res, 500, { error: error.message });
+			}
+
+			const mapped = (data || []).map((row: any) => ({
+				...row,
+				file_data: row.file_path ? getPublicUrl(row.file_path) : row.file_data,
+			}));
+
+			return json(res, 200, mapped);
+		}
+
+		if (pathname === "/api/schedules" && method === "POST") {
+			const body = parseBody(req.body);
+			const { date, dept_code, dept_name, content, file_name, file_data } = body;
+
+			if (!date || !dept_code || !dept_name) {
+				return json(res, 400, { error: "Missing required fields" });
+			}
+
+			const { data: existingRow, error: existingError } = await supabase
+				.from("schedules")
+				.select("file_name, file_path, file_data")
+				.eq("date", date)
+				.eq("dept_code", dept_code)
+				.maybeSingle();
+
+			if (existingError) {
+				return json(res, 500, { error: existingError.message });
+			}
+
+			let nextFileName: string | null = existingRow?.file_name || null;
+			let nextFilePath: string | null = existingRow?.file_path || null;
+			let nextFileData: string | null = existingRow?.file_data || null;
+
+			if (typeof file_data === "string" && file_data.startsWith("data:")) {
+				if (!file_name) {
+					return json(res, 400, { error: "file_name is required when uploading file data" });
+				}
+
+				const parsed = parseDataUrl(file_data);
+				if (!parsed) {
+					return json(res, 400, { error: "Invalid file_data format" });
+				}
+
+				const safeFileName = sanitizeFileName(file_name);
+				const ext = safeFileName.includes(".") ? safeFileName.split(".").pop() : "bin";
+				const filePath = `schedules/${date}/${dept_code}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+				const fileBuffer = Buffer.from(parsed.base64, "base64");
+
+				const { error: uploadError } = await supabase.storage
+					.from(getStorageBucket())
+					.upload(filePath, fileBuffer, {
+						contentType: parsed.mimeType,
+						upsert: true,
+					});
+
+				if (uploadError) {
+					return json(res, 500, { error: uploadError.message });
+				}
+
+				nextFilePath = filePath;
+				nextFileData = getPublicUrl(filePath);
+				nextFileName = file_name;
+			} else if (!file_name || !file_data) {
+				nextFileName = null;
+				nextFileData = null;
+				nextFilePath = null;
+			}
+
+			const payload = {
+				date,
+				dept_code,
+				dept_name,
+				content: content || "",
+				file_name: nextFileName,
+				file_path: nextFilePath,
+				file_data: nextFileData,
+				updated_at: new Date().toISOString(),
+			};
+
+			const { error } = await supabase
+				.from("schedules")
+				.upsert(payload as never, { onConflict: "date,dept_code" });
+
+			if (error) {
+				return json(res, 500, { error: error.message });
+			}
+
+			return json(res, 200, { success: true });
+		}
+
+		return json(res, 404, { error: "Not found" });
+	} catch (error) {
+		const message = error instanceof Error ? error.message : "Unknown error";
+		console.error(message);
+		return json(res, 500, { error: message });
+	}
+}
