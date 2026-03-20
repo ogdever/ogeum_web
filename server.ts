@@ -2,30 +2,43 @@ import express from "express";
 import { createClient } from "@supabase/supabase-js";
 import dotenv from "dotenv";
 import path from "path";
-import { fileURLToPath } from "url";
 
 dotenv.config({ path: ".env.local" });
 dotenv.config();
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const supabaseUrl = process.env.SUPABASE_URL;
-const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const storageBucket = process.env.SUPABASE_STORAGE_BUCKET || "attachments";
-
-if (!supabaseUrl || !supabaseServiceRoleKey) {
-  throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set.");
-}
-
-const supabase = createClient(supabaseUrl, supabaseServiceRoleKey, {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
 
 app.use(express.json({ limit: "10mb" }));
+
+let supabaseClient: ReturnType<typeof createClient> | null = null;
+
+const getStorageBucket = () => process.env.SUPABASE_STORAGE_BUCKET || "attachments";
+
+const getSupabase = () => {
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!supabaseUrl || !supabaseServiceRoleKey) {
+    throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set.");
+  }
+
+  if (!supabaseClient) {
+    supabaseClient = createClient(supabaseUrl, supabaseServiceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
+
+  return supabaseClient;
+};
+
+const asyncHandler = (
+  handler: express.RequestHandler,
+): express.RequestHandler => {
+  return (req, res, next) => {
+    Promise.resolve(handler(req, res, next)).catch(next);
+  };
+};
 
 const initialDepts = [
   { code: "001", name: "교장" },
@@ -54,11 +67,12 @@ const parseDataUrl = (value: string) => {
 const sanitizeFileName = (name: string) => name.replace(/[^a-zA-Z0-9._-]/g, "_");
 
 const getPublicUrl = (filePath: string) => {
-  const { data } = supabase.storage.from(storageBucket).getPublicUrl(filePath);
+  const { data } = getSupabase().storage.from(getStorageBucket()).getPublicUrl(filePath);
   return data.publicUrl;
 };
 
 const ensureDefaultDepartments = async () => {
+  const supabase = getSupabase();
   const { count, error } = await supabase
     .from("departments")
     .select("code", { count: "exact", head: true });
@@ -76,7 +90,8 @@ const ensureDefaultDepartments = async () => {
 };
 
 // API Routes
-app.get("/api/departments", async (_req, res) => {
+app.get("/api/departments", asyncHandler(async (_req, res) => {
+  const supabase = getSupabase();
   try {
     await ensureDefaultDepartments();
     const { data, error } = await supabase
@@ -93,9 +108,10 @@ app.get("/api/departments", async (_req, res) => {
     const message = err instanceof Error ? err.message : "Unknown error";
     res.status(500).json({ error: message });
   }
-});
+}));
 
-app.get("/api/repairs", async (_req, res) => {
+app.get("/api/repairs", asyncHandler(async (_req, res) => {
+  const supabase = getSupabase();
   const { data, error } = await supabase
     .from("repairs")
     .select("id, date, content, location, applicant, is_completed, created_at")
@@ -112,9 +128,10 @@ app.get("/api/repairs", async (_req, res) => {
   }));
 
   res.json(normalized);
-});
+}));
 
-app.post("/api/repairs", async (req, res) => {
+app.post("/api/repairs", asyncHandler(async (req, res) => {
+  const supabase = getSupabase();
   const { id, date, content, location, applicant } = req.body;
 
   if (!date || !content || !location || !applicant) {
@@ -147,9 +164,10 @@ app.post("/api/repairs", async (req, res) => {
   }
 
   res.json({ success: true });
-});
+}));
 
-app.patch("/api/repairs/:id/toggle", async (req, res) => {
+app.patch("/api/repairs/:id/toggle", asyncHandler(async (req, res) => {
+  const supabase = getSupabase();
   const { id } = req.params;
   const { is_completed } = req.body;
 
@@ -163,9 +181,10 @@ app.patch("/api/repairs/:id/toggle", async (req, res) => {
   }
 
   res.json({ success: true });
-});
+}));
 
-app.delete("/api/repairs/:id", async (req, res) => {
+app.delete("/api/repairs/:id", asyncHandler(async (req, res) => {
+  const supabase = getSupabase();
   const { id } = req.params;
   const { error } = await supabase.from("repairs").delete().eq("id", id);
 
@@ -174,9 +193,10 @@ app.delete("/api/repairs/:id", async (req, res) => {
   }
 
   res.json({ success: true });
-});
+}));
 
-app.post("/api/departments", async (req, res) => {
+app.post("/api/departments", asyncHandler(async (req, res) => {
+  const supabase = getSupabase();
   const { departments } = req.body;
   if (!Array.isArray(departments)) {
     return res.status(400).json({ error: "Invalid data" });
@@ -202,9 +222,10 @@ app.post("/api/departments", async (req, res) => {
   }
 
   res.json({ success: true });
-});
+}));
 
-app.get("/api/schedules/:date", async (req, res) => {
+app.get("/api/schedules/:date", asyncHandler(async (req, res) => {
+  const supabase = getSupabase();
   const { date } = req.params;
   const { data, error } = await supabase
     .from("schedules")
@@ -222,9 +243,10 @@ app.get("/api/schedules/:date", async (req, res) => {
   }));
 
   res.json(mapped);
-});
+}));
 
-app.post("/api/schedules", async (req, res) => {
+app.post("/api/schedules", asyncHandler(async (req, res) => {
+  const supabase = getSupabase();
   const { date, dept_code, dept_name, content, file_name, file_data } = req.body;
 
   if (!date || !dept_code || !dept_name) {
@@ -262,7 +284,7 @@ app.post("/api/schedules", async (req, res) => {
     const fileBuffer = Buffer.from(parsed.base64, "base64");
 
     const { error: uploadError } = await supabase.storage
-      .from(storageBucket)
+      .from(getStorageBucket())
       .upload(filePath, fileBuffer, {
         contentType: parsed.mimeType,
         upsert: true,
@@ -301,6 +323,12 @@ app.post("/api/schedules", async (req, res) => {
   }
 
   res.json({ success: true });
+}));
+
+app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  const message = err instanceof Error ? err.message : "Unknown error";
+  console.error(message);
+  res.status(500).json({ error: message });
 });
 
 async function startServer() {
@@ -314,9 +342,9 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    app.use(express.static(path.join(__dirname, "dist")));
+    app.use(express.static(path.join(process.cwd(), "dist")));
     app.get("*", (req, res) => {
-      res.sendFile(path.join(__dirname, "dist", "index.html"));
+      res.sendFile(path.join(process.cwd(), "dist", "index.html"));
     });
   }
 
