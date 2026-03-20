@@ -71,6 +71,35 @@ const getPublicUrl = (filePath: string) => {
   return data.publicUrl;
 };
 
+const isMissingCompletedAtColumn = (message: string) =>
+  message.toLowerCase().includes("completed_at") && message.toLowerCase().includes("column");
+
+const cleanupExpiredCompletedRepairs = async (supabase: ReturnType<typeof createClient>) => {
+  const nowIso = new Date().toISOString();
+  const cutoffIso = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
+
+  // Start retention timer from first completed toggle for legacy rows.
+  const { error: stampError } = await supabase
+    .from("repairs")
+    .update({ completed_at: nowIso } as never)
+    .eq("is_completed", true)
+    .is("completed_at", null);
+
+  if (stampError && !isMissingCompletedAtColumn(stampError.message)) {
+    throw stampError;
+  }
+
+  const { error: deleteError } = await supabase
+    .from("repairs")
+    .delete()
+    .eq("is_completed", true)
+    .lte("completed_at", cutoffIso);
+
+  if (deleteError && !isMissingCompletedAtColumn(deleteError.message)) {
+    throw deleteError;
+  }
+};
+
 const ensureDefaultDepartments = async () => {
   const supabase = getSupabase();
   const { count, error } = await supabase
@@ -112,6 +141,7 @@ app.get("/api/departments", asyncHandler(async (_req, res) => {
 
 app.get("/api/repairs", asyncHandler(async (_req, res) => {
   const supabase = getSupabase();
+  await cleanupExpiredCompletedRepairs(supabase);
   const { data, error } = await supabase
     .from("repairs")
     .select("id, date, content, location, applicant, is_completed, created_at")
@@ -171,12 +201,26 @@ app.patch("/api/repairs/:id/toggle", asyncHandler(async (req, res) => {
   const { id } = req.params;
   const { is_completed } = req.body;
 
+  const updatePayload = {
+    is_completed: !!is_completed,
+    completed_at: is_completed ? new Date().toISOString() : null,
+  };
+
   const { error } = await supabase
     .from("repairs")
-    .update({ is_completed: !!is_completed })
+    .update(updatePayload as never)
     .eq("id", id);
 
-  if (error) {
+  if (error && isMissingCompletedAtColumn(error.message)) {
+    const { error: fallbackError } = await supabase
+      .from("repairs")
+      .update({ is_completed: !!is_completed })
+      .eq("id", id);
+
+    if (fallbackError) {
+      return res.status(500).json({ error: fallbackError.message });
+    }
+  } else if (error) {
     return res.status(500).json({ error: error.message });
   }
 

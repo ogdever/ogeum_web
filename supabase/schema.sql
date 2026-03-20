@@ -25,12 +25,17 @@ create table if not exists public.repairs (
   location text not null,
   applicant text not null,
   is_completed boolean not null default false,
+  completed_at timestamptz,
   created_at timestamptz not null default now()
 );
+
+alter table public.repairs
+add column if not exists completed_at timestamptz;
 
 -- Optional but recommended indexes
 create index if not exists idx_schedules_date on public.schedules (date);
 create index if not exists idx_repairs_date on public.repairs (date desc);
+create index if not exists idx_repairs_completed_at on public.repairs (completed_at);
 
 -- Storage bucket for attachments
 insert into storage.buckets (id, name, public)
