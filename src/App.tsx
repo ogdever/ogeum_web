@@ -742,17 +742,28 @@ export default function App() {
                     </div>
                   )}
                 </div>
-                <div className="flex gap-3">
+                <div className="grid grid-cols-4 gap-3">
                   <button
                     onClick={() => setIsEditorOpen(false)}
-                    className="flex-1 px-6 py-3 rounded-xl font-bold border border-[#e2e8f0] text-[#64748b] hover:bg-[#f8fafc] transition-colors"
+                    className="w-full px-6 py-3 rounded-xl font-bold border border-[#e2e8f0] text-[#64748b] hover:bg-[#f8fafc] transition-colors"
                   >
                     취소
                   </button>
+                  <label className="block cursor-pointer">
+                    <input 
+                      type="file" 
+                      className="hidden" 
+                      onChange={handleFileChange}
+                    />
+                    <div className="w-full h-full bg-white text-[#0f172a] px-6 py-3 rounded-xl font-bold border border-[#0f172a] hover:bg-slate-50 transition-colors flex items-center justify-center gap-2 text-center">
+                      <Paperclip size={18} />
+                      첨부파일
+                    </div>
+                  </label>
                   <button
                     onClick={handleDeleteSchedule}
                     disabled={isDeletingSchedule || isSavingSchedule}
-                    className={`flex-1 px-6 py-3 rounded-xl font-bold transition-colors flex items-center justify-center gap-2 ${
+                    className={`w-full px-6 py-3 rounded-xl font-bold transition-colors flex items-center justify-center gap-2 ${
                       isDeletingSchedule || isSavingSchedule
                         ? 'bg-red-300 text-white cursor-not-allowed'
                         : 'bg-red-500 text-white hover:bg-red-600'
@@ -761,21 +772,10 @@ export default function App() {
                     <Trash2 size={18} />
                     {isDeletingSchedule ? '삭제 중...' : '삭제'}
                   </button>
-                  <label className="flex-1 cursor-pointer">
-                    <input 
-                      type="file" 
-                      className="hidden" 
-                      onChange={handleFileChange}
-                    />
-                    <div className="h-full bg-white text-[#0f172a] px-6 py-3 rounded-xl font-bold border border-[#0f172a] hover:bg-slate-50 transition-colors flex items-center justify-center gap-2">
-                      <Paperclip size={18} />
-                      첨부파일
-                    </div>
-                  </label>
                   <button
                     onClick={handleSave}
                     disabled={isSavingSchedule || isDeletingSchedule}
-                    className={`flex-1 px-6 py-3 rounded-xl font-bold transition-all shadow-lg flex items-center justify-center gap-2 ${
+                    className={`w-full px-6 py-3 rounded-xl font-bold transition-all shadow-lg flex items-center justify-center gap-2 ${
                       isSavingSchedule 
                         ? 'bg-blue-600 text-white scale-95' 
                         : 'bg-[#3b82f6] text-white hover:bg-[#2563eb] shadow-blue-100'
