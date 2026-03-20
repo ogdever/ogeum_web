@@ -1,0 +1,1353 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useEffect, useMemo } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import { 
+  ChevronLeft, 
+  ChevronRight, 
+  Lock, 
+  Save, 
+  Edit3, 
+  X,
+  Calendar as CalendarIcon,
+  Clock,
+  Settings,
+  LogOut,
+  Plus,
+  Trash2,
+  Paperclip,
+  FileText,
+  Download,
+  School,
+  CheckSquare,
+  Square,
+  MapPin,
+  User,
+  Wrench
+} from 'lucide-react';
+
+interface ScheduleEntry {
+  id?: number;
+  date: string;
+  dept_code: string;
+  dept_name: string;
+  content: string;
+  file_name?: string;
+  file_path?: string;
+  file_data?: string;
+}
+
+interface RepairEntry {
+  id?: number;
+  date: string;
+  content: string;
+  location: string;
+  applicant: string;
+  is_completed: boolean;
+}
+
+interface Department {
+  code: string;
+  name: string;
+}
+
+const formatDate = (date: Date) => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+export default function App() {
+  const [view, setView] = useState<'main' | 'admin' | 'repair' | 'meal' | 'academic'>('main');
+  const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
+  const [adminId, setAdminId] = useState("");
+  const [adminPw, setAdminPw] = useState("");
+  const [departments, setDepartments] = useState<Department[]>([]);
+  
+  const [currentDate, setCurrentDate] = useState(new Date());
+  const [selectedDate, setSelectedDate] = useState(new Date());
+  const [schedules, setSchedules] = useState<ScheduleEntry[]>([]);
+  const [repairs, setRepairs] = useState<RepairEntry[]>([]);
+  const [isRepairModalOpen, setIsRepairModalOpen] = useState(false);
+  const [repairEditData, setRepairEditData] = useState<RepairEntry | null>(null);
+  const [isSavingRepair, setIsSavingRepair] = useState(false);
+  const [meals, setMeals] = useState<any[]>([]);
+  const [academicSchedules, setAcademicSchedules] = useState<any[]>([]);
+  const [isLoadingMeals, setIsLoadingMeals] = useState(false);
+  const [isLoadingAcademic, setIsLoadingAcademic] = useState(false);
+  const [academicStartDate, setAcademicStartDate] = useState(formatDate(new Date()));
+  const [academicEndDate, setAcademicEndDate] = useState(formatDate(new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() + 22)));
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const [activeDept, setActiveDept] = useState<{ code: string; name: string } | null>(null);
+  const [editContent, setEditContent] = useState("");
+  const [editFileName, setEditFileName] = useState("");
+  const [editFileData, setEditFileData] = useState("");
+  const [isEditorOpen, setIsEditorOpen] = useState(false);
+  const [isSavingDepts, setIsSavingDepts] = useState(false);
+  const [isSavingSchedule, setIsSavingSchedule] = useState(false);
+  const [error, setError] = useState("");
+
+  const fetchDepartments = async () => {
+    try {
+      const res = await fetch('/api/departments');
+      if (res.ok) {
+        const data = await res.json();
+        setDepartments(data);
+      }
+    } catch (err) {
+      console.error("Failed to fetch departments", err);
+    }
+  };
+
+  useEffect(() => {
+    fetchDepartments();
+  }, []);
+
+  const fetchSchedules = async (date: string) => {
+    try {
+      const res = await fetch(`/api/schedules/${date}`);
+      if (res.ok) {
+        const data = await res.json();
+        setSchedules(data);
+      }
+    } catch (err) {
+      console.error("Failed to fetch schedules", err);
+    }
+  };
+
+  useEffect(() => {
+    fetchSchedules(formatDate(selectedDate));
+  }, [selectedDate]);
+
+  const fetchRepairs = async () => {
+    try {
+      const res = await fetch('/api/repairs');
+      if (res.ok) {
+        const data = await res.json();
+        setRepairs(data.map((r: any) => ({ ...r, is_completed: !!r.is_completed })));
+      }
+    } catch (err) {
+      console.error("Failed to fetch repairs", err);
+    }
+  };
+
+  useEffect(() => {
+    if (view === 'repair') {
+      fetchRepairs();
+    }
+  }, [view]);
+
+  const handleToggleRepair = async (id: number, currentStatus: boolean) => {
+    try {
+      const res = await fetch(`/api/repairs/${id}/toggle`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_completed: !currentStatus })
+      });
+      if (res.ok) {
+        fetchRepairs();
+      }
+    } catch (err) {
+      console.error("Failed to toggle repair", err);
+    }
+  };
+
+  const handleSaveRepair = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!repairEditData) return;
+    
+    setIsSavingRepair(true);
+    try {
+      const res = await fetch('/api/repairs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(repairEditData)
+      });
+      if (res.ok) {
+        setIsRepairModalOpen(false);
+        setRepairEditData(null);
+        fetchRepairs();
+      }
+    } catch (err) {
+      console.error("Failed to save repair", err);
+    } finally {
+      setIsSavingRepair(false);
+    }
+  };
+
+  const daysInMonth = (year: number, month: number) => new Date(year, month + 1, 0).getDate();
+  const firstDayOfMonth = (year: number, month: number) => new Date(year, month, 1).getDay();
+
+  const calendarDays = useMemo(() => {
+    const year = currentDate.getFullYear();
+    const month = currentDate.getMonth();
+    const days = [];
+    const totalDays = daysInMonth(year, month);
+    const startDay = firstDayOfMonth(year, month);
+
+    // Padding for previous month
+    for (let i = 0; i < startDay; i++) {
+      days.push(null);
+    }
+
+    for (let i = 1; i <= totalDays; i++) {
+      days.push(new Date(year, month, i));
+    }
+
+    return days;
+  }, [currentDate]);
+
+  const fetchMeals = async (date: Date) => {
+    setIsLoadingMeals(true);
+    try {
+      // Get Monday and Friday of the week containing the date
+      // If Sunday, we show the upcoming week (Monday-Friday)
+      const day = date.getDay();
+      const diffToMonday = day === 0 ? 1 : 1 - day;
+      const monday = new Date(date);
+      monday.setDate(date.getDate() + diffToMonday);
+      
+      const friday = new Date(monday);
+      friday.setDate(monday.getDate() + 4);
+
+      const formatYmd = (d: Date) => {
+        const year = d.getFullYear();
+        const month = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${year}${month}${day}`;
+      };
+
+      const fromYmd = formatYmd(monday);
+      const toYmd = formatYmd(friday);
+
+      const apiKey = "3aeace82f952472ab2151a44cf0e736b";
+      // ATPT_OFCDC_SC_CODE: B10 (Seoul), SD_SCHUL_CODE: 7130197 (Ogeum Middle School)
+      const url = `https://open.neis.go.kr/hub/mealServiceDietInfo?KEY=${apiKey}&Type=json&ATPT_OFCDC_SC_CODE=B10&SD_SCHUL_CODE=7130197&MLSV_FROM_YMD=${fromYmd}&MLSV_TO_YMD=${toYmd}`;
+
+      const res = await fetch(url);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.mealServiceDietInfo && data.mealServiceDietInfo[1] && data.mealServiceDietInfo[1].row) {
+          setMeals(data.mealServiceDietInfo[1].row);
+        } else {
+          setMeals([]);
+        }
+      } else {
+        setMeals([]);
+      }
+    } catch (err) {
+      console.error("Failed to fetch meals", err);
+      setMeals([]);
+    } finally {
+      setIsLoadingMeals(false);
+    }
+  };
+
+  useEffect(() => {
+    if (view === 'meal') {
+      fetchMeals(selectedDate);
+    }
+  }, [view, selectedDate]);
+
+  const fetchAcademicCalendar = async () => {
+    setIsLoadingAcademic(true);
+    try {
+      const fromYmd = academicStartDate.replace(/-/g, '');
+      const toYmd = academicEndDate.replace(/-/g, '');
+      const apiKey = "3aeace82f952472ab2151a44cf0e736b";
+      
+      const url = `https://open.neis.go.kr/hub/SchoolSchedule?KEY=${apiKey}&Type=json&ATPT_OFCDC_SC_CODE=B10&SD_SCHUL_CODE=7130197&AA_FROM_YMD=${fromYmd}&AA_TO_YMD=${toYmd}`;
+
+      const res = await fetch(url);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.SchoolSchedule && data.SchoolSchedule[1] && data.SchoolSchedule[1].row) {
+          setAcademicSchedules(data.SchoolSchedule[1].row);
+        } else {
+          setAcademicSchedules([]);
+        }
+      } else {
+        setAcademicSchedules([]);
+      }
+    } catch (err) {
+      console.error("Failed to fetch academic calendar", err);
+      setAcademicSchedules([]);
+    } finally {
+      setIsLoadingAcademic(false);
+    }
+  };
+
+  useEffect(() => {
+    if (view === 'academic') {
+      fetchAcademicCalendar();
+    }
+  }, [view]);
+
+  const handlePrevMonth = () => {
+    setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1));
+  };
+
+  const handleNextMonth = () => {
+    setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1));
+  };
+
+  const handleDateClick = (date: Date) => {
+    setSelectedDate(date);
+  };
+
+  const handleOpenPasswordModal = () => {
+    setIsPasswordModalOpen(true);
+    setPassword("");
+    setError("");
+  };
+
+  const handlePasswordSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const dept = departments.find(d => d.code === password);
+    if (dept) {
+      setActiveDept(dept);
+      setIsPasswordModalOpen(false);
+      
+      // Check if there's existing content for this dept on this date
+      const existing = schedules.find(s => s.dept_code === password);
+      setEditContent(existing ? existing.content : "");
+      setEditFileName(existing?.file_name || "");
+      setEditFileData(existing?.file_data || "");
+      setIsEditorOpen(true);
+    } else {
+      setError("올바른 암호를 입력해주세요.");
+    }
+  };
+
+  const handleSave = async () => {
+    if (!activeDept) return;
+    setIsSavingSchedule(true);
+
+    const payload = {
+      date: formatDate(selectedDate),
+      dept_code: activeDept.code,
+      dept_name: activeDept.name,
+      content: editContent,
+      file_name: editFileName,
+      file_data: editFileData
+    };
+
+    try {
+      const res = await fetch('/api/schedules', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      if (res.ok) {
+        await fetchSchedules(formatDate(selectedDate));
+        setIsEditorOpen(false);
+        setActiveDept(null);
+      }
+    } catch (err) {
+      console.error("Failed to save schedule", err);
+    } finally {
+      setIsSavingSchedule(false);
+    }
+  };
+
+  const handleAdminLogin = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (adminId === "ogeumadmin" && adminPw === "sen2021!wi") {
+      setIsAdminLoggedIn(true);
+      setError("");
+    } else {
+      setError("ID 또는 비밀번호가 올바르지 않습니다.");
+    }
+  };
+
+  const handleSaveDepartments = async () => {
+    setIsSavingDepts(true);
+    try {
+      const res = await fetch('/api/departments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ departments })
+      });
+      if (res.ok) {
+        alert("부서 정보가 저장되었습니다.");
+        fetchDepartments();
+      }
+    } catch (err) {
+      console.error("Failed to save departments", err);
+    } finally {
+      setTimeout(() => setIsSavingDepts(false), 800);
+    }
+  };
+
+  const updateDept = (index: number, field: keyof Department, value: string) => {
+    const newDepts = [...departments];
+    newDepts[index] = { ...newDepts[index], [field]: value };
+    setDepartments(newDepts);
+  };
+
+  const addDept = () => {
+    setDepartments([...departments, { code: "", name: "" }]);
+  };
+
+  const removeDept = (index: number) => {
+    setDepartments(departments.filter((_, i) => i !== index));
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 5 * 1024 * 1024) {
+      alert("파일 크기는 5MB 이하여야 합니다.");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      setEditFileName(file.name);
+      setEditFileData(reader.result as string);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const renderHeader = (title: string, onBack?: () => void) => (
+    <header className="mb-8 flex flex-col md:flex-row items-center justify-between gap-4">
+      <div className="flex items-center gap-4">
+        {onBack && (
+          <button 
+            onClick={onBack} 
+            className="p-2 hover:bg-white rounded-lg transition-colors border border-[#e2e8f0]"
+          >
+            <ChevronLeft size={24} />
+          </button>
+        )}
+        <div className="flex items-center gap-3">
+          <div className="bg-[#0f172a] p-2 rounded-xl shadow-lg shadow-slate-200">
+            <School size={28} className="text-white" />
+          </div>
+          <h1 
+            className="text-4xl font-black tracking-tighter text-[#0f172a] cursor-pointer"
+            onClick={() => setView('main')}
+          >
+            {title}
+          </h1>
+        </div>
+      </div>
+      <div className="flex flex-col sm:flex-row items-center gap-4 md:gap-6">
+        <nav className="flex items-center gap-3 md:gap-6 text-xs md:text-sm font-bold text-[#64748b] whitespace-nowrap">
+          <button onClick={() => setView('repair')} className={`hover:text-[#0f172a] transition-colors whitespace-nowrap ${view === 'repair' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>기자재 수리신청</button>
+          <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
+          <button onClick={() => setView('meal')} className={`hover:text-[#0f172a] transition-colors whitespace-nowrap ${view === 'meal' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>금주의 급식</button>
+          <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
+          <button onClick={() => setView('academic')} className={`hover:text-[#0f172a] transition-colors whitespace-nowrap ${view === 'academic' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>학사력</button>
+        </nav>
+        <div className="bg-white px-4 py-2 rounded-xl shadow-sm border border-[#e2e8f0] flex items-center gap-2">
+          <CalendarIcon size={18} className="text-[#3b82f6]" />
+          <span className="font-medium">{formatDate(new Date())}</span>
+        </div>
+      </div>
+    </header>
+  );
+
+  const renderEmptyPage = (title: string) => (
+    <div className="min-h-screen bg-[#f8fafc] text-[#1e293b] font-sans p-4 md:p-8 flex flex-col">
+      <div className="max-w-7xl mx-auto flex-1 w-full">
+        {renderHeader('OGEUM NEST', () => setView('main'))}
+        <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] min-h-[600px] flex flex-col items-center justify-center p-12">
+          <div className="bg-slate-50 p-8 rounded-full mb-6">
+            <School size={64} className="text-slate-300" />
+          </div>
+          <h2 className="text-3xl font-bold text-[#0f172a] mb-4">{title}</h2>
+          <p className="text-[#64748b] text-lg">이 페이지는 준비 중입니다. 곧 새로운 내용이 추가될 예정입니다.</p>
+        </div>
+      </div>
+      <footer className="mt-12 py-8 border-t border-[#e2e8f0]">
+        <div className="max-w-7xl mx-auto flex items-center justify-center gap-6 text-sm font-medium text-[#64748b]">
+          <span>Developed by Sangmin</span>
+          <div className="w-px h-4 bg-[#e2e8f0]" />
+          <button 
+            onClick={() => setView('admin')}
+            className="flex items-center gap-1.5 hover:text-[#0f172a] transition-colors group"
+          >
+            <Settings size={16} className="group-hover:rotate-45 transition-transform" />
+            ADMIN SITE
+          </button>
+        </div>
+      </footer>
+    </div>
+  );
+
+  const renderRepairView = () => (
+    <div className="max-w-6xl mx-auto px-4 py-8">
+      <div className="bg-white rounded-3xl shadow-xl border border-[#e2e8f0] overflow-hidden">
+        <div className="bg-[#0f172a] p-6 text-white flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="bg-blue-500/20 p-2 rounded-xl">
+              <Wrench size={24} className="text-blue-400" />
+            </div>
+            <div>
+              <h2 className="text-xl font-bold whitespace-nowrap">기자재 수리신청 현황</h2>
+              <p className="text-xs text-slate-400 mt-1">학교 기자재 수리 신청 내역을 확인하고 관리합니다.</p>
+            </div>
+          </div>
+          <button 
+            onClick={() => setView('main')}
+            className="p-2 hover:bg-white/10 rounded-full transition-colors"
+          >
+            <X size={24} />
+          </button>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-100">
+                <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">날짜</th>
+                <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">내용</th>
+                <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">장소</th>
+                <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">신청자</th>
+                <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-center">완료여부</th>
+                <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">관리</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-50">
+              {repairs.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-6 py-12 text-center text-slate-400 italic">
+                    신청된 수리 내역이 없습니다.
+                  </td>
+                </tr>
+              ) : (
+                repairs.map((repair) => (
+                  <tr key={repair.id} className="hover:bg-slate-50/50 transition-colors">
+                    <td className="px-6 py-4 text-sm text-slate-600 font-medium">{repair.date.replace(/-/g, '.')}</td>
+                    <td className="px-6 py-4 text-sm text-slate-900 font-bold">{repair.content}</td>
+                    <td className="px-6 py-4 text-sm text-slate-600">{repair.location}</td>
+                    <td className="px-6 py-4 text-sm text-slate-600">{repair.applicant}</td>
+                    <td className="px-6 py-4 text-center">
+                      <button 
+                        onClick={() => handleToggleRepair(repair.id!, repair.is_completed)}
+                        className={`p-1 rounded-md transition-colors ${repair.is_completed ? 'text-green-600 hover:bg-green-50' : 'text-slate-300 hover:bg-slate-100'}`}
+                      >
+                        {repair.is_completed ? <CheckSquare size={22} /> : <Square size={22} />}
+                      </button>
+                    </td>
+                    <td className="px-6 py-4 text-right">
+                      <button 
+                        onClick={() => {
+                          setRepairEditData(repair);
+                          setIsRepairModalOpen(true);
+                        }}
+                        className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                      >
+                        <Edit3 size={18} />
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="p-6 bg-slate-50 border-t border-slate-100 flex justify-center">
+          <button 
+            onClick={() => {
+              setRepairEditData({
+                date: formatDate(new Date()),
+                content: "",
+                location: "",
+                applicant: "",
+                is_completed: false
+              });
+              setIsRepairModalOpen(true);
+            }}
+            className="bg-[#3b82f6] text-white px-8 py-3 rounded-xl font-bold hover:bg-[#2563eb] transition-all shadow-lg shadow-blue-100 flex items-center gap-2"
+          >
+            <Plus size={20} />
+            기자재 수리신청하기
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderModals = () => (
+    <>
+      {/* Password Modal */}
+      <AnimatePresence>
+        {isPasswordModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+            <motion.div 
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              className="bg-white rounded-2xl shadow-2xl border border-[#e2e8f0] w-full max-w-md overflow-hidden"
+            >
+              <div className="p-6 border-b border-[#e2e8f0] flex items-center justify-between">
+                <h3 className="text-xl font-bold text-[#0f172a]">부서 암호 입력</h3>
+                <button onClick={() => setIsPasswordModalOpen(false)} className="text-[#94a3b8] hover:text-[#1e293b]">
+                  <X size={24} />
+                </button>
+              </div>
+              <form onSubmit={handlePasswordSubmit} className="p-6 space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-[#64748b] mb-2">암호 (3자리 숫자)</label>
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="000"
+                    maxLength={3}
+                    autoFocus
+                    className="w-full px-4 py-3 rounded-xl border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] focus:border-transparent outline-none text-2xl tracking-[1em] text-center font-mono"
+                  />
+                </div>
+                {error && <p className="text-red-500 text-sm font-medium">{error}</p>}
+                <button
+                  type="submit"
+                  className="w-full bg-[#0f172a] text-white py-3 rounded-xl font-bold hover:bg-[#1e293b] transition-colors shadow-lg shadow-slate-200"
+                >
+                  확인
+                </button>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Editor Modal */}
+      <AnimatePresence>
+        {isEditorOpen && activeDept && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+            <motion.div 
+              initial={{ y: 20, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 20, opacity: 0 }}
+              className="bg-white rounded-2xl shadow-2xl border border-[#e2e8f0] w-full max-w-2xl overflow-hidden"
+            >
+              <div className="p-6 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
+                <div className="flex items-center gap-3">
+                  <div className="bg-white p-2 rounded-lg border border-[#e2e8f0] shadow-sm">
+                    <Edit3 size={20} className="text-[#3b82f6]" />
+                  </div>
+                  <div>
+                    <h3 className="text-xl font-bold text-[#0f172a]">일정 등록/수정</h3>
+                    <p className="text-sm text-[#64748b]">{formatDate(selectedDate)} - {activeDept.name}</p>
+                  </div>
+                </div>
+                <button onClick={() => setIsEditorOpen(false)} className="text-[#94a3b8] hover:text-[#1e293b]">
+                  <X size={24} />
+                </button>
+              </div>
+              <div className="p-6 space-y-6">
+                <div>
+                  <div className="text-lg font-bold text-[#3b82f6] mb-4">
+                    [{activeDept.name}]
+                  </div>
+                  <textarea
+                    value={editContent}
+                    onChange={(e) => setEditContent(e.target.value)}
+                    placeholder="내용을 입력하세요..."
+                    className="w-full h-64 p-4 rounded-xl border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] focus:border-transparent outline-none resize-none text-lg leading-relaxed"
+                  />
+                  {editFileName && (
+                    <div className="mt-3 flex items-center justify-between bg-blue-50 px-4 py-2 rounded-lg border border-blue-100">
+                      <div className="flex items-center gap-2 text-sm text-blue-700 font-medium">
+                        <FileText size={16} />
+                        <span className="truncate max-w-[300px]">{editFileName}</span>
+                      </div>
+                      <button 
+                        onClick={() => { setEditFileName(""); setEditFileData(""); }}
+                        className="text-blue-400 hover:text-blue-600"
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => setIsEditorOpen(false)}
+                    className="flex-1 px-6 py-3 rounded-xl font-bold border border-[#e2e8f0] text-[#64748b] hover:bg-[#f8fafc] transition-colors"
+                  >
+                    취소
+                  </button>
+                  <label className="flex-1 cursor-pointer">
+                    <input 
+                      type="file" 
+                      className="hidden" 
+                      onChange={handleFileChange}
+                    />
+                    <div className="h-full bg-white text-[#0f172a] px-6 py-3 rounded-xl font-bold border border-[#0f172a] hover:bg-slate-50 transition-colors flex items-center justify-center gap-2">
+                      <Paperclip size={18} />
+                      첨부파일
+                    </div>
+                  </label>
+                  <button
+                    onClick={handleSave}
+                    disabled={isSavingSchedule}
+                    className={`flex-1 px-6 py-3 rounded-xl font-bold transition-all shadow-lg flex items-center justify-center gap-2 ${
+                      isSavingSchedule 
+                        ? 'bg-blue-600 text-white scale-95' 
+                        : 'bg-[#3b82f6] text-white hover:bg-[#2563eb] shadow-blue-100'
+                    }`}
+                  >
+                    <Save size={18} className={isSavingSchedule ? 'animate-bounce' : ''} />
+                    {isSavingSchedule ? '저장 중...' : '저장하기'}
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Repair Modal */}
+      <AnimatePresence>
+        {isRepairModalOpen && repairEditData && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+            <motion.div 
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-white rounded-3xl shadow-2xl border border-[#e2e8f0] w-full max-w-lg overflow-hidden"
+            >
+              <div className="p-6 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
+                <div className="flex items-center gap-3">
+                  <div className="bg-blue-50 p-2 rounded-xl text-blue-600">
+                    <Wrench size={20} />
+                  </div>
+                  <h3 className="text-xl font-bold text-[#0f172a]">기자재 수리신청</h3>
+                </div>
+                <button onClick={() => { setIsRepairModalOpen(false); setView('main'); }} className="text-[#94a3b8] hover:text-[#1e293b]">
+                  <X size={24} />
+                </button>
+              </div>
+              
+              <form onSubmit={handleSaveRepair} className="p-6 space-y-5">
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-2">
+                    <CalendarIcon size={14} />
+                    날짜 선택
+                  </label>
+                  <input 
+                    type="date"
+                    required
+                    value={repairEditData.date}
+                    onChange={(e) => setRepairEditData({...repairEditData, date: e.target.value})}
+                    className="w-full px-4 py-3 rounded-xl border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] focus:border-transparent outline-none"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-2">
+                    <FileText size={14} />
+                    수리 내용
+                  </label>
+                  <textarea 
+                    required
+                    placeholder="수리가 필요한 내용을 입력하세요..."
+                    value={repairEditData.content}
+                    onChange={(e) => setRepairEditData({...repairEditData, content: e.target.value})}
+                    className="w-full h-32 px-4 py-3 rounded-xl border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] focus:border-transparent outline-none resize-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-2">
+                      <MapPin size={14} />
+                      장소
+                    </label>
+                    <input 
+                      type="text"
+                      required
+                      placeholder="예: 1층 교무실"
+                      value={repairEditData.location}
+                      onChange={(e) => setRepairEditData({...repairEditData, location: e.target.value})}
+                      className="w-full px-4 py-3 rounded-xl border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] focus:border-transparent outline-none"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-2">
+                      <User size={14} />
+                      신청자
+                    </label>
+                    <input 
+                      type="text"
+                      required
+                      placeholder="이름 입력"
+                      value={repairEditData.applicant}
+                      onChange={(e) => setRepairEditData({...repairEditData, applicant: e.target.value})}
+                      className="w-full px-4 py-3 rounded-xl border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] focus:border-transparent outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => { setIsRepairModalOpen(false); setView('main'); }}
+                    className="flex-1 px-6 py-3 rounded-xl font-bold border border-[#e2e8f0] text-[#64748b] hover:bg-[#f8fafc] transition-colors"
+                  >
+                    취소
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingRepair}
+                    className={`flex-1 px-6 py-3 rounded-xl font-bold transition-all shadow-lg flex items-center justify-center gap-2 ${
+                      isSavingRepair 
+                        ? 'bg-blue-600 text-white scale-95' 
+                        : 'bg-[#3b82f6] text-white hover:bg-[#2563eb] shadow-blue-100'
+                    }`}
+                  >
+                    {isSavingRepair ? (
+                      <>
+                        <Save size={18} className="animate-bounce" />
+                        저장 중...
+                      </>
+                    ) : (
+                      <>
+                        <Save size={18} />
+                        저장하기
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+    </>
+  );
+
+  if (view === 'repair') return (
+    <div className="min-h-screen bg-[#f8fafc] text-[#1e293b] font-sans p-4 md:p-8 flex flex-col">
+      <div className="max-w-7xl mx-auto flex-1 w-full">
+        {renderHeader('OGEUM NEST', () => setView('main'))}
+        {renderRepairView()}
+      </div>
+      <footer className="mt-12 py-8 border-t border-[#e2e8f0]">
+        <div className="max-w-7xl mx-auto flex items-center justify-center gap-6 text-sm font-medium text-[#64748b]">
+          <span>Developed by Sangmin</span>
+          <div className="w-px h-4 bg-[#e2e8f0]" />
+          <button 
+            onClick={() => setView('admin')}
+            className="flex items-center gap-1.5 hover:text-[#0f172a] transition-colors group"
+          >
+            <Settings size={16} className="group-hover:rotate-45 transition-transform" />
+            ADMIN SITE
+          </button>
+        </div>
+      </footer>
+      {renderModals()}
+    </div>
+  );
+  
+  if (view === 'academic') {
+    return (
+      <div className="min-h-screen bg-[#f8fafc] text-[#1e293b] font-sans p-4 md:p-8 flex flex-col">
+        <div className="max-w-7xl mx-auto flex-1 w-full">
+          {renderHeader('OGEUM NEST', () => setView('main'))}
+          
+          <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] p-8 mb-8">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+              <div>
+                <label className="block text-sm font-bold text-[#475569] mb-2">시작일</label>
+                <input 
+                  type="date" 
+                  value={academicStartDate}
+                  onChange={(e) => setAcademicStartDate(e.target.value)}
+                  className="w-full px-4 py-3 rounded-xl border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] outline-none font-medium"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-bold text-[#475569] mb-2">종료일</label>
+                <input 
+                  type="date" 
+                  value={academicEndDate}
+                  onChange={(e) => setAcademicEndDate(e.target.value)}
+                  className="w-full px-4 py-3 rounded-xl border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] outline-none font-medium"
+                />
+              </div>
+            </div>
+            <button 
+              onClick={fetchAcademicCalendar}
+              disabled={isLoadingAcademic}
+              className="w-full bg-gradient-to-r from-[#4f46e5] to-[#9333ea] text-white py-4 rounded-xl font-black text-lg hover:opacity-90 transition-all shadow-lg shadow-indigo-100 disabled:opacity-50"
+            >
+              {isLoadingAcademic ? '조회 중...' : '학사일정 조회'}
+            </button>
+          </div>
+
+          <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] overflow-hidden">
+            <div className="bg-gradient-to-r from-[#3b82f6] to-[#8b5cf6] p-4 grid grid-cols-12 gap-4 text-white font-bold">
+              <div className="col-span-4 px-4">학사일자</div>
+              <div className="col-span-8 px-4">행사명</div>
+            </div>
+            <div className="divide-y divide-[#f1f5f9]">
+              {isLoadingAcademic ? (
+                <div className="p-12 flex justify-center">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#3b82f6]"></div>
+                </div>
+              ) : academicSchedules.length === 0 ? (
+                <div className="p-12 text-center text-[#64748b] font-medium">
+                  조회된 학사일정이 없습니다.
+                </div>
+              ) : (
+                academicSchedules.map((item, idx) => {
+                  const dateStr = item.AA_YMD;
+                  const formattedDate = `${dateStr.slice(0, 4)}-${dateStr.slice(4, 6)}-${dateStr.slice(6, 8)}`;
+                  return (
+                    <motion.div 
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      transition={{ delay: idx * 0.05 }}
+                      key={idx} 
+                      className="grid grid-cols-12 gap-4 p-5 hover:bg-slate-50 transition-colors"
+                    >
+                      <div className="col-span-4 px-4 font-bold text-[#0f172a]">{formattedDate}</div>
+                      <div className="col-span-8 px-4 font-medium text-[#334155]">{item.EVENT_NM}</div>
+                    </motion.div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+        <footer className="mt-12 py-8 border-t border-[#e2e8f0]">
+          <div className="max-w-7xl mx-auto flex items-center justify-center gap-6 text-sm font-medium text-[#64748b]">
+            <span>Developed by Sangmin</span>
+            <div className="w-px h-4 bg-[#e2e8f0]" />
+            <button 
+              onClick={() => setView('admin')}
+              className="flex items-center gap-1.5 hover:text-[#0f172a] transition-colors group"
+            >
+              <Settings size={16} className="group-hover:rotate-45 transition-transform" />
+              ADMIN SITE
+            </button>
+          </div>
+        </footer>
+        {renderModals()}
+      </div>
+    );
+  }
+
+  if (view === 'meal') {
+    return (
+      <div className="min-h-screen bg-[#f8fafc] text-[#1e293b] font-sans p-4 md:p-8 flex flex-col">
+        <div className="max-w-7xl mx-auto flex-1 w-full">
+          {renderHeader('OGEUM NEST', () => setView('main'))}
+          
+          <div className="mb-8 flex items-end justify-between">
+            <div>
+              <h2 className="text-3xl font-black text-[#0f172a] mb-2 tracking-tight">금주의 급식</h2>
+              <p className="text-[#64748b] font-medium">조회 결과 ({meals.length}건)</p>
+            </div>
+            <div className="bg-white px-4 py-2 rounded-xl shadow-sm border border-[#e2e8f0] flex items-center gap-2 text-sm">
+              <span className="text-[#64748b]">기준일:</span>
+              <span className="font-bold text-[#0f172a]">{formatDate(selectedDate)}</span>
+            </div>
+          </div>
+
+          {isLoadingMeals ? (
+            <div className="flex items-center justify-center min-h-[400px]">
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#3b82f6]"></div>
+            </div>
+          ) : meals.length === 0 ? (
+            <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] min-h-[400px] flex flex-col items-center justify-center p-12 text-center">
+              <div className="bg-slate-50 p-6 rounded-full mb-4">
+                <CalendarIcon size={48} className="text-slate-300" />
+              </div>
+              <p className="text-[#0f172a] text-xl font-bold mb-2">급식 정보가 없습니다.</p>
+              <p className="text-[#64748b]">해당 주간의 급식 정보가 아직 등록되지 않았거나, 학교 측의 사정으로 정보가 제공되지 않을 수 있습니다.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {meals.map((meal, idx) => {
+                const dateStr = meal.MLSV_YMD;
+                const formattedDate = `${dateStr.slice(0, 4)}년 ${dateStr.slice(4, 6)}월 ${dateStr.slice(6, 8)}일`;
+                const dishes = meal.DDISH_NM.split('<br/>').map((d: string) => d.replace(/\([0-9. ]+\)/g, '').trim()).filter((d: string) => d);
+
+                return (
+                  <motion.div 
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: idx * 0.1 }}
+                    key={idx} 
+                    className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] overflow-hidden flex flex-col"
+                  >
+                    <div className="bg-[#5c5ce0] p-4 flex items-center justify-between text-white">
+                      <span className="font-bold">{formattedDate}</span>
+                      <span className="bg-white/20 px-3 py-1 rounded-full text-xs font-bold">{meal.MMEAL_SC_NM}</span>
+                    </div>
+                    <div className="p-6 flex-1">
+                      <ul className="space-y-3">
+                        {dishes.map((dish: string, dIdx: number) => (
+                          <li key={dIdx} className="flex items-start gap-2 text-[#475569]">
+                            <span className="text-[#5c5ce0] mt-1.5">•</span>
+                            <span className="text-lg font-medium">{dish}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div className="p-4 border-t border-[#f1f5f9] bg-[#fcfcfc]">
+                      <div className="inline-block bg-slate-100 px-3 py-1 rounded-lg text-xs font-bold text-slate-500 border border-slate-200">
+                        {meal.CAL_INFO}
+                      </div>
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+        <footer className="mt-12 py-8 border-t border-[#e2e8f0]">
+          <div className="max-w-7xl mx-auto flex items-center justify-center gap-6 text-sm font-medium text-[#64748b]">
+            <span>Developed by Sangmin</span>
+            <div className="w-px h-4 bg-[#e2e8f0]" />
+            <button 
+              onClick={() => setView('admin')}
+              className="flex items-center gap-1.5 hover:text-[#0f172a] transition-colors group"
+            >
+              <Settings size={16} className="group-hover:rotate-45 transition-transform" />
+              ADMIN SITE
+            </button>
+          </div>
+        </footer>
+      </div>
+    );
+  }
+
+  if (view === 'admin') {
+    return (
+      <div className="min-h-screen bg-[#f8fafc] text-[#1e293b] font-sans p-4 md:p-8">
+        <div className="max-w-4xl mx-auto">
+          <header className="mb-8 flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <button 
+                onClick={() => { setView('main'); setIsAdminLoggedIn(false); setAdminId(""); setAdminPw(""); }} 
+                className="p-2 hover:bg-white rounded-lg transition-colors border border-[#e2e8f0]"
+              >
+                <ChevronLeft size={24} />
+              </button>
+              <h1 className="text-3xl font-black tracking-tighter text-[#0f172a]">ADMIN SITE</h1>
+            </div>
+            {isAdminLoggedIn && (
+              <button 
+                onClick={() => setIsAdminLoggedIn(false)} 
+                className="flex items-center gap-2 px-4 py-2 bg-red-50 text-red-600 rounded-xl font-bold hover:bg-red-100 transition-colors"
+              >
+                <LogOut size={18} />
+                로그아웃
+              </button>
+            )}
+          </header>
+
+          {!isAdminLoggedIn ? (
+            <div className="bg-white rounded-2xl shadow-xl border border-[#e2e8f0] p-8 max-w-md mx-auto">
+              <div className="flex flex-col items-center mb-8">
+                <div className="bg-blue-50 p-4 rounded-full mb-4">
+                  <Lock size={32} className="text-[#3b82f6]" />
+                </div>
+                <h2 className="text-2xl font-bold text-[#0f172a]">관리자 로그인</h2>
+              </div>
+              <form onSubmit={handleAdminLogin} className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-[#64748b] mb-1">ID</label>
+                  <input 
+                    type="text" 
+                    value={adminId} 
+                    onChange={(e) => setAdminId(e.target.value)}
+                    className="w-full px-4 py-3 rounded-xl border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-[#64748b] mb-1">Password</label>
+                  <input 
+                    type="password" 
+                    value={adminPw} 
+                    onChange={(e) => setAdminPw(e.target.value)}
+                    className="w-full px-4 py-3 rounded-xl border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] outline-none"
+                  />
+                </div>
+                {error && <p className="text-red-500 text-sm font-medium">{error}</p>}
+                <button 
+                  type="submit" 
+                  className="w-full bg-[#0f172a] text-white py-3 rounded-xl font-bold hover:bg-[#1e293b] transition-all shadow-lg"
+                >
+                  로그인
+                </button>
+              </form>
+            </div>
+          ) : (
+            <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] overflow-hidden">
+              <div className="p-6 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
+                <h2 className="text-xl font-bold text-[#0f172a]">부서 및 암호 관리</h2>
+                <button 
+                  onClick={addDept}
+                  className="flex items-center gap-2 px-4 py-2 bg-[#3b82f6] text-white rounded-xl font-bold hover:bg-[#2563eb] transition-colors"
+                >
+                  <Plus size={18} />
+                  부서 추가
+                </button>
+              </div>
+              <div className="p-6">
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead>
+                      <tr className="text-left text-sm font-bold text-[#64748b] border-b border-[#e2e8f0]">
+                        <th className="pb-4 px-2">암호 (Code)</th>
+                        <th className="pb-4 px-2">부서명 (Name)</th>
+                        <th className="pb-4 px-2 text-right">관리</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#e2e8f0]">
+                      {departments.map((dept, idx) => (
+                        <tr key={idx} className="group">
+                          <td className="py-4 px-2">
+                            <input 
+                              type="text" 
+                              value={dept.code} 
+                              onChange={(e) => updateDept(idx, 'code', e.target.value)}
+                              className="w-24 px-3 py-2 rounded-lg border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] outline-none font-mono"
+                            />
+                          </td>
+                          <td className="py-4 px-2">
+                            <input 
+                              type="text" 
+                              value={dept.name} 
+                              onChange={(e) => updateDept(idx, 'name', e.target.value)}
+                              className="w-full px-3 py-2 rounded-lg border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] outline-none"
+                            />
+                          </td>
+                          <td className="py-4 px-2 text-right">
+                            <button 
+                              onClick={() => removeDept(idx)}
+                              className="p-2 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                            >
+                              <Trash2 size={18} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="mt-8 flex justify-end">
+                  <button 
+                    onClick={handleSaveDepartments}
+                    disabled={isSavingDepts}
+                    className={`flex items-center gap-2 px-8 py-3 rounded-xl font-bold transition-all shadow-lg ${
+                      isSavingDepts 
+                        ? 'bg-blue-500 text-white scale-95' 
+                        : 'bg-[#0f172a] text-white hover:bg-[#1e293b]'
+                    }`}
+                  >
+                    <Save size={20} className={isSavingDepts ? 'animate-bounce' : ''} />
+                    {isSavingDepts ? '저장 중...' : '변경사항 저장'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+        {renderModals()}
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#f8fafc] text-[#1e293b] font-sans p-4 md:p-8 flex flex-col">
+      <div className="max-w-7xl mx-auto flex-1 w-full">
+        {renderHeader('OGEUM NEST')}
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          {/* Left: Calendar */}
+          <div className="lg:col-span-4">
+            <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] overflow-hidden">
+              <div className="p-4 border-bottom border-[#e2e8f0] flex items-center justify-between bg-[#f1f5f9]">
+                <h2 className="text-base font-semibold text-[#334155]">
+                  {currentDate.getFullYear()}년 {currentDate.getMonth() + 1}월
+                </h2>
+                <div className="flex gap-1">
+                  <button onClick={handlePrevMonth} className="p-1.5 hover:bg-white rounded-lg transition-colors border border-transparent hover:border-[#e2e8f0]">
+                    <ChevronLeft size={18} />
+                  </button>
+                  <button onClick={handleNextMonth} className="p-1.5 hover:bg-white rounded-lg transition-colors border border-transparent hover:border-[#e2e8f0]">
+                    <ChevronRight size={18} />
+                  </button>
+                </div>
+              </div>
+              
+              <div className="p-4">
+                <div className="grid grid-cols-7 mb-2">
+                  {['일', '월', '화', '수', '목', '금', '토'].map((day, i) => (
+                    <div key={day} className={`text-center text-[10px] font-bold uppercase tracking-wider mb-1 ${i === 0 ? 'text-red-500' : i === 6 ? 'text-blue-500' : 'text-[#94a3b8]'}`}>
+                      {day}
+                    </div>
+                  ))}
+                </div>
+                <div className="grid grid-cols-7 gap-1">
+                  {calendarDays.map((date, i) => {
+                    if (!date) return <div key={`empty-${i}`} className="aspect-square" />;
+                    
+                    const isSelected = formatDate(date) === formatDate(selectedDate);
+                    const isToday = formatDate(date) === formatDate(new Date());
+                    
+                    return (
+                      <button
+                        key={date.getTime()}
+                        onClick={() => handleDateClick(date)}
+                        className={`
+                          aspect-square flex flex-col items-center justify-center rounded-lg transition-all relative group
+                          ${isSelected ? 'bg-[#3b82f6] text-white shadow-md shadow-blue-200 z-10' : 'hover:bg-[#f1f5f9] text-[#475569]'}
+                          ${isToday && !isSelected ? 'border-2 border-[#3b82f6] text-[#3b82f6] font-bold' : ''}
+                        `}
+                      >
+                        <span className="text-xs font-medium">{date.getDate()}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <button 
+              onClick={handleOpenPasswordModal}
+              className="w-full mt-4 bg-[#0f172a] text-white py-3 rounded-xl font-bold hover:bg-[#1e293b] transition-all shadow-lg shadow-slate-200 flex items-center justify-center gap-2 group"
+            >
+              <Edit3 size={18} className="group-hover:scale-110 transition-transform" />
+              입력 / 수정
+            </button>
+
+            <div className="mt-6">
+              <div className="flex items-center gap-2 mb-3 px-1">
+                <Paperclip size={18} className="text-[#64748b]" />
+                <h3 className="text-sm font-bold text-[#475569]">오늘의 첨부파일</h3>
+              </div>
+              <div className="space-y-2">
+                {schedules.filter(s => s.file_name).length === 0 ? (
+                  <div className="p-4 bg-slate-50 border border-slate-100 rounded-xl text-center">
+                    <p className="text-xs text-[#94a3b8]">첨부된 파일이 없습니다.</p>
+                  </div>
+                ) : (
+                  schedules.filter(s => s.file_name).map((item, idx) => (
+                    <motion.a
+                      initial={{ opacity: 0, x: -10 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: idx * 0.1 }}
+                      key={idx}
+                      href={item.file_data}
+                      download={item.file_name}
+                      className="flex items-center gap-3 p-3 bg-white border border-[#e2e8f0] rounded-xl hover:border-[#3b82f6] hover:shadow-sm transition-all group"
+                    >
+                      <div className="bg-blue-50 p-2 rounded-lg text-[#3b82f6] group-hover:bg-[#3b82f6] group-hover:text-white transition-colors">
+                        <FileText size={16} />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-bold text-[#0f172a] truncate">{item.file_name}</p>
+                        <p className="text-[10px] text-[#64748b]">{item.dept_name}</p>
+                      </div>
+                      <Download size={14} className="text-[#94a3b8] group-hover:text-[#3b82f6]" />
+                    </motion.a>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Right: Schedule Display */}
+          <div className="lg:col-span-8">
+            <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] min-h-[500px] flex flex-col">
+              <div className="p-6 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
+                <div className="flex items-center gap-3">
+                  <div className="bg-white p-2 rounded-lg border border-[#e2e8f0] shadow-sm">
+                    <Clock size={20} className="text-[#3b82f6]" />
+                  </div>
+                  <div>
+                    <h2 className="text-xl font-bold text-[#0f172a]">
+                      {selectedDate.getFullYear()}.{selectedDate.getMonth() + 1}.{selectedDate.getDate()}
+                      <span className="ml-2 text-sm font-normal text-[#64748b]">
+                        ({['일', '월', '화', '수', '목', '금', '토'][selectedDate.getDay()]}요일)
+                      </span>
+                    </h2>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex-1 p-6 overflow-y-auto">
+                {schedules.length === 0 ? (
+                  <div className="h-full flex flex-col items-center justify-center text-[#94a3b8] space-y-4">
+                    <div className="bg-[#f1f5f9] p-6 rounded-full">
+                      <CalendarIcon size={48} strokeWidth={1.5} />
+                    </div>
+                    <p className="text-lg">등록된 일정이 없습니다.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-8">
+                    {schedules.map((item) => (
+                      <motion.div 
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        key={item.dept_code} 
+                        className="group"
+                      >
+                        <div className="flex items-center gap-2 mb-3">
+                          <span className="text-sm font-bold text-[#3b82f6] bg-blue-50 px-2 py-1 rounded">
+                            [{item.dept_name}]
+                          </span>
+                          <div className="h-px flex-1 bg-[#e2e8f0]" />
+                        </div>
+                        <div className="pl-2 text-[#334155] whitespace-pre-wrap leading-relaxed text-lg">
+                          {item.content}
+                        </div>
+                        {item.file_name && (
+                          <div className="mt-3 pl-2">
+                            <a 
+                              href={item.file_data} 
+                              download={item.file_name}
+                              className="inline-flex items-center gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors"
+                            >
+                              <Download size={14} />
+                              {item.file_name}
+                            </a>
+                          </div>
+                        )}
+                      </motion.div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Footer */}
+      <footer className="mt-12 py-8 border-t border-[#e2e8f0]">
+        <div className="max-w-7xl mx-auto flex items-center justify-center gap-6 text-sm font-medium text-[#64748b]">
+          <span>Developed by Sangmin</span>
+          <div className="w-px h-4 bg-[#e2e8f0]" />
+          <button 
+            onClick={() => setView('admin')}
+            className="flex items-center gap-1.5 hover:text-[#0f172a] transition-colors group"
+          >
+            <Settings size={16} className="group-hover:rotate-45 transition-transform" />
+            ADMIN SITE
+          </button>
+        </div>
+      </footer>
+
+      {renderModals()}
+    </div>
+  );
+}

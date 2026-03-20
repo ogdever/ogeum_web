@@ -1,0 +1,5 @@
+{
+  "name": "OGEUM NEST",
+  "description": "부서별 암호를 통해 일정을 관리하고 공유하는 학교용 캘린더 시스템입니다.",
+  "requestFramePermissions": []
+}

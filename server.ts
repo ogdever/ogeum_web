@@ -1,0 +1,332 @@
+import express from "express";
+import { createClient } from "@supabase/supabase-js";
+import dotenv from "dotenv";
+import path from "path";
+import { fileURLToPath } from "url";
+
+dotenv.config({ path: ".env.local" });
+dotenv.config();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const supabaseUrl = process.env.SUPABASE_URL;
+const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const storageBucket = process.env.SUPABASE_STORAGE_BUCKET || "attachments";
+
+if (!supabaseUrl || !supabaseServiceRoleKey) {
+  throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set.");
+}
+
+const supabase = createClient(supabaseUrl, supabaseServiceRoleKey, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+
+const app = express();
+const PORT = Number(process.env.PORT || 3000);
+
+app.use(express.json({ limit: "10mb" }));
+
+const initialDepts = [
+  { code: "001", name: "교장" },
+  { code: "002", name: "교감" },
+  { code: "003", name: "교무기획부" },
+  { code: "004", name: "교수학습지원부" },
+  { code: "005", name: "교육연구부" },
+  { code: "006", name: "생활안전교육부" },
+  { code: "007", name: "상담복지부" },
+  { code: "008", name: "과학정보교육부" },
+  { code: "009", name: "체육보건교육부" },
+  { code: "010", name: "진로진학부" },
+  { code: "011", name: "1학년부" },
+  { code: "012", name: "2학년부" },
+  { code: "013", name: "3학년부" },
+  { code: "014", name: "행정실" },
+  { code: "015", name: "공지사항" },
+];
+
+const parseDataUrl = (value: string) => {
+  const match = value.match(/^data:(.+);base64,(.+)$/);
+  if (!match) return null;
+  return { mimeType: match[1], base64: match[2] };
+};
+
+const sanitizeFileName = (name: string) => name.replace(/[^a-zA-Z0-9._-]/g, "_");
+
+const getPublicUrl = (filePath: string) => {
+  const { data } = supabase.storage.from(storageBucket).getPublicUrl(filePath);
+  return data.publicUrl;
+};
+
+const ensureDefaultDepartments = async () => {
+  const { count, error } = await supabase
+    .from("departments")
+    .select("code", { count: "exact", head: true });
+
+  if (error) {
+    throw error;
+  }
+
+  if ((count || 0) === 0) {
+    const { error: insertError } = await supabase.from("departments").insert(initialDepts);
+    if (insertError) {
+      throw insertError;
+    }
+  }
+};
+
+// API Routes
+app.get("/api/departments", async (_req, res) => {
+  try {
+    await ensureDefaultDepartments();
+    const { data, error } = await supabase
+      .from("departments")
+      .select("code, name")
+      .order("code", { ascending: true });
+
+    if (error) {
+      return res.status(500).json({ error: error.message });
+    }
+
+    res.json(data || []);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    res.status(500).json({ error: message });
+  }
+});
+
+app.get("/api/repairs", async (_req, res) => {
+  const { data, error } = await supabase
+    .from("repairs")
+    .select("id, date, content, location, applicant, is_completed, created_at")
+    .order("date", { ascending: false })
+    .order("id", { ascending: false });
+
+  if (error) {
+    return res.status(500).json({ error: error.message });
+  }
+
+  const normalized = (data || []).map((row) => ({
+    ...row,
+    is_completed: !!row.is_completed,
+  }));
+
+  res.json(normalized);
+});
+
+app.post("/api/repairs", async (req, res) => {
+  const { id, date, content, location, applicant } = req.body;
+
+  if (!date || !content || !location || !applicant) {
+    return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  if (id) {
+    const { error } = await supabase
+      .from("repairs")
+      .update({ date, content, location, applicant })
+      .eq("id", id);
+
+    if (error) {
+      return res.status(500).json({ error: error.message });
+    }
+
+    return res.json({ success: true });
+  }
+
+  const { error } = await supabase.from("repairs").insert({
+    date,
+    content,
+    location,
+    applicant,
+    is_completed: false,
+  });
+
+  if (error) {
+    return res.status(500).json({ error: error.message });
+  }
+
+  res.json({ success: true });
+});
+
+app.patch("/api/repairs/:id/toggle", async (req, res) => {
+  const { id } = req.params;
+  const { is_completed } = req.body;
+
+  const { error } = await supabase
+    .from("repairs")
+    .update({ is_completed: !!is_completed })
+    .eq("id", id);
+
+  if (error) {
+    return res.status(500).json({ error: error.message });
+  }
+
+  res.json({ success: true });
+});
+
+app.delete("/api/repairs/:id", async (req, res) => {
+  const { id } = req.params;
+  const { error } = await supabase.from("repairs").delete().eq("id", id);
+
+  if (error) {
+    return res.status(500).json({ error: error.message });
+  }
+
+  res.json({ success: true });
+});
+
+app.post("/api/departments", async (req, res) => {
+  const { departments } = req.body;
+  if (!Array.isArray(departments)) {
+    return res.status(400).json({ error: "Invalid data" });
+  }
+
+  const sanitized = departments
+    .map((dept: { code: string; name: string }) => ({
+      code: String(dept.code || "").trim(),
+      name: String(dept.name || "").trim(),
+    }))
+    .filter((dept: { code: string; name: string }) => dept.code && dept.name);
+
+  const { error: deleteError } = await supabase.from("departments").delete().neq("code", "");
+  if (deleteError) {
+    return res.status(500).json({ error: deleteError.message });
+  }
+
+  if (sanitized.length > 0) {
+    const { error: insertError } = await supabase.from("departments").insert(sanitized);
+    if (insertError) {
+      return res.status(500).json({ error: insertError.message });
+    }
+  }
+
+  res.json({ success: true });
+});
+
+app.get("/api/schedules/:date", async (req, res) => {
+  const { date } = req.params;
+  const { data, error } = await supabase
+    .from("schedules")
+    .select("id, date, dept_code, dept_name, content, file_name, file_path, file_data, updated_at")
+    .eq("date", date)
+    .order("dept_code", { ascending: true });
+
+  if (error) {
+    return res.status(500).json({ error: error.message });
+  }
+
+  const mapped = (data || []).map((row) => ({
+    ...row,
+    file_data: row.file_path ? getPublicUrl(row.file_path) : row.file_data,
+  }));
+
+  res.json(mapped);
+});
+
+app.post("/api/schedules", async (req, res) => {
+  const { date, dept_code, dept_name, content, file_name, file_data } = req.body;
+
+  if (!date || !dept_code || !dept_name) {
+    return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  const { data: existingRow, error: existingError } = await supabase
+    .from("schedules")
+    .select("file_name, file_path, file_data")
+    .eq("date", date)
+    .eq("dept_code", dept_code)
+    .maybeSingle();
+
+  if (existingError) {
+    return res.status(500).json({ error: existingError.message });
+  }
+
+  let nextFileName: string | null = existingRow?.file_name || null;
+  let nextFilePath: string | null = existingRow?.file_path || null;
+  let nextFileData: string | null = existingRow?.file_data || null;
+
+  if (typeof file_data === "string" && file_data.startsWith("data:")) {
+    if (!file_name) {
+      return res.status(400).json({ error: "file_name is required when uploading file data" });
+    }
+
+    const parsed = parseDataUrl(file_data);
+    if (!parsed) {
+      return res.status(400).json({ error: "Invalid file_data format" });
+    }
+
+    const safeFileName = sanitizeFileName(file_name);
+    const ext = safeFileName.includes(".") ? safeFileName.split(".").pop() : "bin";
+    const filePath = `schedules/${date}/${dept_code}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+    const fileBuffer = Buffer.from(parsed.base64, "base64");
+
+    const { error: uploadError } = await supabase.storage
+      .from(storageBucket)
+      .upload(filePath, fileBuffer, {
+        contentType: parsed.mimeType,
+        upsert: true,
+      });
+
+    if (uploadError) {
+      return res.status(500).json({ error: uploadError.message });
+    }
+
+    nextFilePath = filePath;
+    nextFileData = getPublicUrl(filePath);
+    nextFileName = file_name;
+  } else if (!file_name || !file_data) {
+    nextFileName = null;
+    nextFileData = null;
+    nextFilePath = null;
+  }
+
+  const payload = {
+    date,
+    dept_code,
+    dept_name,
+    content: content || "",
+    file_name: nextFileName,
+    file_path: nextFilePath,
+    file_data: nextFileData,
+    updated_at: new Date().toISOString(),
+  };
+
+  const { error } = await supabase
+    .from("schedules")
+    .upsert(payload, { onConflict: "date,dept_code" });
+
+  if (error) {
+    return res.status(500).json({ error: error.message });
+  }
+
+  res.json({ success: true });
+});
+
+async function startServer() {
+
+  // Vite middleware for development
+  if (process.env.NODE_ENV !== "production") {
+    const { createServer: createViteServer } = await import("vite");
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: "spa",
+    });
+    app.use(vite.middlewares);
+  } else {
+    app.use(express.static(path.join(__dirname, "dist")));
+    app.get("*", (req, res) => {
+      res.sendFile(path.join(__dirname, "dist", "index.html"));
+    });
+  }
+
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`Server running on http://localhost:${PORT}`);
+  });
+}
+
+if (!process.env.VERCEL) {
+  startServer();
+}
+
+export default app;
