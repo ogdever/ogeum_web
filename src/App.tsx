@@ -377,9 +377,13 @@ export default function App() {
       if (res.ok) {
         alert("부서 정보가 저장되었습니다.");
         fetchDepartments();
+      } else {
+        const body = await res.json().catch(() => ({}));
+        alert("저장 실패: " + (body.error || `HTTP ${res.status}`));
       }
     } catch (err) {
       console.error("Failed to save departments", err);
+      alert("저장 중 오류가 발생했습니다. 네트워크 연결을 확인해 주세요.");
     } finally {
       setTimeout(() => setIsSavingDepts(false), 800);
     }
