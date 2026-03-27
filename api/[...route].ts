@@ -383,6 +383,44 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 			return json(res, 200, { success: true });
 		}
 
+		// Admin Settings API
+		if (pathname === "/api/admin-settings/password" && method === "GET") {
+			const { data, error } = await supabase
+				.from("admin_settings")
+				.select("setting_value")
+				.eq("setting_key", "entry_password")
+				.maybeSingle();
+
+			if (error) {
+				return json(res, 500, { error: error.message });
+			}
+
+			const password = data?.setting_value || "";
+			return json(res, 200, { password });
+		}
+
+		if (pathname === "/api/admin-settings/password" && method === "POST") {
+			const body = parseBody(req.body);
+			const { password } = body;
+
+			if (typeof password !== "string") {
+				return json(res, 400, { error: "password must be a string" });
+			}
+
+			const { error } = await supabase
+				.from("admin_settings")
+				.upsert(
+					{ setting_key: "entry_password", setting_value: password } as never,
+					{ onConflict: "setting_key" }
+				);
+
+			if (error) {
+				return json(res, 500, { error: error.message });
+			}
+
+			return json(res, 200, { success: true });
+		}
+
 		return json(res, 404, { error: "Not found" });
 	} catch (error) {
 		const message = error instanceof Error ? error.message : "Unknown error";
