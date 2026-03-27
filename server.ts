@@ -277,7 +277,7 @@ app.get("/api/schedules/:date", asyncHandler(async (req, res) => {
 
 app.post("/api/schedules", asyncHandler(async (req, res) => {
   const supabase = getSupabase();
-  const { date, dept_code, dept_name, content, file_name, file_data } = req.body;
+  const { date, dept_code, dept_name, content, file_name, file_data, file_mime } = req.body;
 
   if (!date || !dept_code || !dept_name) {
     return res.status(400).json({ error: "Missing required fields" });
@@ -298,24 +298,29 @@ app.post("/api/schedules", asyncHandler(async (req, res) => {
   let nextFilePath: string | null = existingRow?.file_path ?? null;
   let nextFileData: string | null = existingRow?.file_data ?? null;
 
-  if (typeof file_data === "string" && file_data.startsWith("data:")) {
+  if (typeof file_data === "string" && (file_data.startsWith("data:") || file_data.startsWith("base64:"))) {
     if (!file_name) {
       return res.status(400).json({ error: "file_name is required when uploading file data" });
     }
 
-    const parsed = parseDataUrl(file_data) || (() => {
-      const commaIndex = file_data.indexOf(",");
-      const rawPayload = commaIndex >= 0 ? file_data.slice(commaIndex + 1) : file_data;
-      const cleaned = rawPayload.replace(/\s+/g, "");
-      if (!cleaned) {
-        return null;
-      }
+    const parsed = file_data.startsWith("base64:")
+      ? {
+          mimeType: typeof file_mime === "string" && file_mime ? file_mime : "application/octet-stream",
+          base64: file_data.slice("base64:".length).replace(/\s+/g, ""),
+        }
+      : (parseDataUrl(file_data) || (() => {
+          const commaIndex = file_data.indexOf(",");
+          const rawPayload = commaIndex >= 0 ? file_data.slice(commaIndex + 1) : file_data;
+          const cleaned = rawPayload.replace(/\s+/g, "");
+          if (!cleaned) {
+            return null;
+          }
 
-      return {
-        mimeType: "application/octet-stream",
-        base64: cleaned,
-      };
-    })();
+          return {
+            mimeType: "application/octet-stream",
+            base64: cleaned,
+          };
+        })());
     if (!parsed) {
       return res.status(400).json({
         error: "Invalid file_data format",

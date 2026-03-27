@@ -90,6 +90,7 @@ export default function App() {
   const [editContent, setEditContent] = useState("");
   const [editFileName, setEditFileName] = useState("");
   const [editFileData, setEditFileData] = useState("");
+  const [editFileMime, setEditFileMime] = useState("application/octet-stream");
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [isSavingDepts, setIsSavingDepts] = useState(false);
   const [isSavingSchedule, setIsSavingSchedule] = useState(false);
@@ -352,6 +353,7 @@ export default function App() {
       setEditContent(existing ? existing.content : "");
       setEditFileName(existing?.file_name || "");
       setEditFileData(existing?.file_data || "");
+      setEditFileMime("application/octet-stream");
       setIsEditorOpen(true);
     } else {
       setError("올바른 암호를 입력해주세요.");
@@ -368,7 +370,8 @@ export default function App() {
       dept_name: activeDept.name,
       content: editContent,
       file_name: editFileName,
-      file_data: editFileData
+      file_data: editFileData,
+      file_mime: editFileMime
     };
 
     try {
@@ -416,6 +419,7 @@ export default function App() {
         setEditContent("");
         setEditFileName("");
         setEditFileData("");
+        setEditFileMime("application/octet-stream");
         setIsEditorOpen(false);
         setActiveDept(null);
       } else {
@@ -525,10 +529,20 @@ export default function App() {
 
     const reader = new FileReader();
     reader.onload = () => {
+      const buffer = reader.result as ArrayBuffer;
+      const bytes = new Uint8Array(buffer);
+      let binary = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        const chunk = bytes.subarray(i, i + 0x8000);
+        binary += String.fromCharCode(...chunk);
+      }
+
+      const base64 = btoa(binary);
       setEditFileName(file.name);
-      setEditFileData(reader.result as string);
+      setEditFileData(`base64:${base64}`);
+      setEditFileMime(file.type || "application/octet-stream");
     };
-    reader.readAsDataURL(file);
+    reader.readAsArrayBuffer(file);
   };
 
   const renderHeader = (title: string, onBack?: () => void) => (
@@ -779,7 +793,7 @@ export default function App() {
                         <span className="truncate max-w-[300px]">{editFileName}</span>
                       </div>
                       <button 
-                        onClick={() => { setEditFileName(""); setEditFileData(""); }}
+                        onClick={() => { setEditFileName(""); setEditFileData(""); setEditFileMime("application/octet-stream"); }}
                         className="text-blue-400 hover:text-blue-600"
                       >
                         <X size={16} />
