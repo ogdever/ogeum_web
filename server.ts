@@ -82,7 +82,7 @@ const ensureDefaultDepartments = async () => {
   }
 
   if ((count || 0) === 0) {
-    const { error: insertError } = await supabase.from("departments").insert(initialDepts);
+    const { error: insertError } = await supabase.from("departments").insert(initialDepts as any);
     if (insertError) {
       throw insertError;
     }
@@ -141,7 +141,7 @@ app.post("/api/repairs", asyncHandler(async (req, res) => {
   if (id) {
     const { error } = await supabase
       .from("repairs")
-      .update({ date, content, location, applicant })
+      .update({ date, content, location, applicant } as any)
       .eq("id", id);
 
     if (error) {
@@ -157,7 +157,7 @@ app.post("/api/repairs", asyncHandler(async (req, res) => {
     location,
     applicant,
     is_completed: false,
-  });
+  } as any);
 
   if (error) {
     return res.status(500).json({ error: error.message });
@@ -173,7 +173,7 @@ app.patch("/api/repairs/:id/toggle", asyncHandler(async (req, res) => {
 
   const { error } = await supabase
     .from("repairs")
-    .update({ is_completed: !!is_completed })
+    .update({ is_completed: !!is_completed } as any)
     .eq("id", id);
 
   if (error) {
@@ -215,7 +215,7 @@ app.post("/api/departments", asyncHandler(async (req, res) => {
   }
 
   if (sanitized.length > 0) {
-    const { error: insertError } = await supabase.from("departments").insert(sanitized);
+    const { error: insertError } = await supabase.from("departments").insert(sanitized as any);
     if (insertError) {
       return res.status(500).json({ error: insertError.message });
     }
@@ -264,9 +264,9 @@ app.post("/api/schedules", asyncHandler(async (req, res) => {
     return res.status(500).json({ error: existingError.message });
   }
 
-  let nextFileName: string | null = existingRow?.file_name || null;
-  let nextFilePath: string | null = existingRow?.file_path || null;
-  let nextFileData: string | null = existingRow?.file_data || null;
+  let nextFileName: string | null = existingRow?.file_name ?? null;
+  let nextFilePath: string | null = existingRow?.file_path ?? null;
+  let nextFileData: string | null = existingRow?.file_data ?? null;
 
   if (typeof file_data === "string" && file_data.startsWith("data:")) {
     if (!file_name) {
@@ -303,7 +303,7 @@ app.post("/api/schedules", asyncHandler(async (req, res) => {
     nextFilePath = null;
   }
 
-  const payload = {
+  const payload: any = {
     date,
     dept_code,
     dept_name,
@@ -399,7 +399,7 @@ app.post("/api/admin-settings/password", asyncHandler(async (req, res) => {
   const { error } = await supabase
     .from("admin_settings")
     .upsert(
-      { setting_key: "entry_password", setting_value: password },
+      { setting_key: "entry_password", setting_value: password } as any,
       { onConflict: "setting_key" }
     );
 
