@@ -521,9 +521,9 @@ export default function App() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // Vercel serverless request size limit can reject larger JSON payloads.
-    if (file.size > 3 * 1024 * 1024) {
-      alert("첨부파일은 3MB 이하여야 합니다.");
+    // Keep payload well under serverless limits and policy requirement.
+    if (file.size > 1 * 1024 * 1024) {
+      alert("첨부파일은 1MB 이하여야 합니다.");
       return;
     }
 

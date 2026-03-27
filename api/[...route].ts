@@ -82,7 +82,7 @@ const getEnv = (name: string) => {
 };
 
 const getStorageBucket = () => process.env.SUPABASE_STORAGE_BUCKET || "attachments";
-const MAX_ATTACHMENT_BYTES = 3 * 1024 * 1024;
+const MAX_ATTACHMENT_BYTES = 1 * 1024 * 1024;
 
 const getSupabase = () => {
 	return createClient(getEnv("SUPABASE_URL"), getEnv("SUPABASE_SERVICE_ROLE_KEY"), {
@@ -351,7 +351,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 				const fileBuffer = Buffer.from(parsed.base64, "base64");
 
 				if (fileBuffer.length > MAX_ATTACHMENT_BYTES) {
-					return json(res, 413, { error: "첨부파일은 3MB 이하여야 합니다." });
+					return json(res, 413, { error: "첨부파일은 1MB 이하여야 합니다." });
 				}
 
 				const { error: uploadError } = await supabase.storage

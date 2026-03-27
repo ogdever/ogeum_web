@@ -14,7 +14,7 @@ app.use(express.json({ limit: "10mb" }));
 let supabaseClient: ReturnType<typeof createClient<any>> | null = null;
 
 const getStorageBucket = () => process.env.SUPABASE_STORAGE_BUCKET || "attachments";
-const MAX_ATTACHMENT_BYTES = 3 * 1024 * 1024;
+const MAX_ATTACHMENT_BYTES = 1 * 1024 * 1024;
 
 const getSupabase = () => {
   const supabaseUrl = process.env.SUPABASE_URL;
@@ -338,7 +338,7 @@ app.post("/api/schedules", asyncHandler(async (req, res) => {
     const fileBuffer = Buffer.from(parsed.base64, "base64");
 
     if (fileBuffer.length > MAX_ATTACHMENT_BYTES) {
-      return res.status(413).json({ error: "첨부파일은 3MB 이하여야 합니다." });
+      return res.status(413).json({ error: "첨부파일은 1MB 이하여야 합니다." });
     }
 
     const { error: uploadError } = await supabase.storage
