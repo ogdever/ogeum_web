@@ -1625,7 +1625,7 @@ export default function App() {
                           </span>
                           <div className="h-px flex-1 bg-[#e2e8f0]" />
                         </div>
-                        <div className="pl-2 text-[#334155] whitespace-pre-wrap leading-relaxed text-lg">
+                        <div className="pl-2 text-[#334155] whitespace-pre-wrap leading-relaxed text-[16.2px]">
                           {item.content}
                         </div>
                         {item.file_name && (
