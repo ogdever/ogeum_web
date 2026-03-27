@@ -53,3 +53,5 @@ npm run dev
 - 첨부파일 업로드: Supabase Storage `attachments`
 
 UI는 기존 시제품 디자인을 유지한 상태에서 데이터 저장소만 Supabase로 교체했습니다.
+
+배포 연동 테스트 메모: 2026-03-28
