@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import PasswordGuard from './PasswordGuard';
 import { 
   ChevronLeft, 
   ChevronRight, 
@@ -62,6 +63,7 @@ const formatDate = (date: Date) => {
 };
 
 export default function App() {
+  const [isEntryUnlocked, setIsEntryUnlocked] = useState(false);
   const [view, setView] = useState<'main' | 'admin' | 'repair' | 'meal' | 'academic'>('main');
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
   const [adminId, setAdminId] = useState("");
@@ -93,6 +95,8 @@ export default function App() {
   const [isSavingSchedule, setIsSavingSchedule] = useState(false);
   const [isDeletingSchedule, setIsDeletingSchedule] = useState(false);
   const [error, setError] = useState("");
+  const [entryPassword, setEntryPassword] = useState("");
+  const [isSavingEntryPassword, setIsSavingEntryPassword] = useState(false);
 
   const fetchDepartments = async () => {
     try {
@@ -109,6 +113,11 @@ export default function App() {
   useEffect(() => {
     fetchDepartments();
   }, []);
+
+  // Password protection: Show PasswordGuard until entry is unlocked
+  if (!isEntryUnlocked) {
+    return <PasswordGuard onUnlock={() => setIsEntryUnlocked(true)} />;
+  }
 
   const fetchSchedules = async (date: string) => {
     try {
@@ -427,8 +436,44 @@ export default function App() {
     if (adminId === "ogeumadmin" && adminPw === "sen2021!wi") {
       setIsAdminLoggedIn(true);
       setError("");
+      // Fetch current entry password
+      fetchEntryPassword();
     } else {
       setError("ID 또는 비밀번호가 올바르지 않습니다.");
+    }
+  };
+
+  const fetchEntryPassword = async () => {
+    try {
+      const res = await fetch('/api/admin-settings/password');
+      if (res.ok) {
+        const data = await res.json();
+        setEntryPassword(data.password || "");
+      }
+    } catch (err) {
+      console.error("Failed to fetch entry password", err);
+    }
+  };
+
+  const handleSaveEntryPassword = async () => {
+    setIsSavingEntryPassword(true);
+    try {
+      const res = await fetch('/api/admin-settings/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: entryPassword })
+      });
+      if (res.ok) {
+        alert("진입 암호가 저장되었습니다.");
+      } else {
+        const body = await res.json().catch(() => ({}));
+        alert("저장 실패: " + (body.error || `HTTP ${res.status}`));
+      }
+    } catch (err) {
+      console.error("Failed to save entry password", err);
+      alert("저장 중 오류가 발생했습니다. 네트워크 연결을 확인해 주세요.");
+    } finally {
+      setTimeout(() => setIsSavingEntryPassword(false), 800);
     }
   };
 
@@ -1186,72 +1231,119 @@ export default function App() {
               </form>
             </div>
           ) : (
-            <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] overflow-hidden">
-              <div className="p-6 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
-                <h2 className="text-xl font-bold text-[#0f172a]">부서 및 암호 관리</h2>
-                <button 
-                  onClick={addDept}
-                  className="flex items-center gap-2 px-4 py-2 bg-[#3b82f6] text-white rounded-xl font-bold hover:bg-[#2563eb] transition-colors"
-                >
-                  <Plus size={18} />
-                  부서 추가
-                </button>
-              </div>
-              <div className="p-6">
-                <div className="overflow-x-auto">
-                  <table className="w-full">
-                    <thead>
-                      <tr className="text-left text-sm font-bold text-[#64748b] border-b border-[#e2e8f0]">
-                        <th className="pb-4 px-2">암호 (Code)</th>
-                        <th className="pb-4 px-2">부서명 (Name)</th>
-                        <th className="pb-4 px-2 text-right">관리</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#e2e8f0]">
-                      {departments.map((dept, idx) => (
-                        <tr key={idx} className="group">
-                          <td className="py-4 px-2">
-                            <input 
-                              type="text" 
-                              value={dept.code} 
-                              onChange={(e) => updateDept(idx, 'code', e.target.value)}
-                              className="w-24 px-3 py-2 rounded-lg border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] outline-none font-mono"
-                            />
-                          </td>
-                          <td className="py-4 px-2">
-                            <input 
-                              type="text" 
-                              value={dept.name} 
-                              onChange={(e) => updateDept(idx, 'name', e.target.value)}
-                              className="w-full px-3 py-2 rounded-lg border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] outline-none"
-                            />
-                          </td>
-                          <td className="py-4 px-2 text-right">
-                            <button 
-                              onClick={() => removeDept(idx)}
-                              className="p-2 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                            >
-                              <Trash2 size={18} />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+            <div className="space-y-6">
+              {/* Entry Password Settings */}
+              <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] overflow-hidden">
+                <div className="p-6 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
+                  <div className="flex items-center gap-3">
+                    <div className="bg-blue-50 p-2 rounded-lg border border-blue-200">
+                      <Lock size={20} className="text-blue-600" />
+                    </div>
+                    <h2 className="text-xl font-bold text-[#0f172a]">첫화면 진입 암호 설정</h2>
+                  </div>
                 </div>
-                <div className="mt-8 flex justify-end">
+                <div className="p-6 space-y-4">
+                  <p className="text-[#64748b] text-sm mb-4">
+                    첫화면에서 사이트 진입 시 요구할 암호를 설정합니다. 빈 값일 경우 암호가 없는 상태입니다.
+                  </p>
+                  <div>
+                    <label className="block text-sm font-medium text-[#64748b] mb-2">진입 암호</label>
+                    <input 
+                      type="text" 
+                      value={entryPassword} 
+                      onChange={(e) => setEntryPassword(e.target.value)}
+                      placeholder="암호를 입력하세요 (예: 1234)"
+                      className="w-full px-4 py-3 rounded-xl border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] outline-none"
+                    />
+                    <p className="text-xs text-[#94a3b8] mt-2">
+                      • 암호를 설정하면 사이트 방문자가 첫 화면에서 이 암호를 입력해야 시작합니다<br/>
+                      • 입력한 암호는 해당 브라우저에 저장되어 다시 입력할 필요가 없습니다<br/>
+                      • 다른 브라우저에서는 새로 암호를 입력해야 합니다
+                    </p>
+                  </div>
                   <button 
-                    onClick={handleSaveDepartments}
-                    disabled={isSavingDepts}
-                    className={`flex items-center gap-2 px-8 py-3 rounded-xl font-bold transition-all shadow-lg ${
-                      isSavingDepts 
+                    onClick={handleSaveEntryPassword}
+                    disabled={isSavingEntryPassword}
+                    className={`w-full flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-bold transition-all shadow-lg ${
+                      isSavingEntryPassword 
                         ? 'bg-blue-500 text-white scale-95' 
-                        : 'bg-[#0f172a] text-white hover:bg-[#1e293b]'
+                        : 'bg-[#3b82f6] text-white hover:bg-[#2563eb] shadow-blue-100'
                     }`}
                   >
-                    <Save size={20} className={isSavingDepts ? 'animate-bounce' : ''} />
-                    {isSavingDepts ? '저장 중...' : '변경사항 저장'}
+                    <Save size={20} className={isSavingEntryPassword ? 'animate-bounce' : ''} />
+                    {isSavingEntryPassword ? '저장 중...' : '진입 암호 저장'}
                   </button>
+                </div>
+              </div>
+
+              {/* Department Management */}
+              <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] overflow-hidden">
+                <div className="p-6 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
+                  <h2 className="text-xl font-bold text-[#0f172a]">부서 및 암호 관리</h2>
+                  <button 
+                    onClick={addDept}
+                    className="flex items-center gap-2 px-4 py-2 bg-[#3b82f6] text-white rounded-xl font-bold hover:bg-[#2563eb] transition-colors"
+                  >
+                    <Plus size={18} />
+                    부서 추가
+                  </button>
+                </div>
+                <div className="p-6">
+                  <div className="overflow-x-auto">
+                    <table className="w-full">
+                      <thead>
+                        <tr className="text-left text-sm font-bold text-[#64748b] border-b border-[#e2e8f0]">
+                          <th className="pb-4 px-2">암호 (Code)</th>
+                          <th className="pb-4 px-2">부서명 (Name)</th>
+                          <th className="pb-4 px-2 text-right">관리</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#e2e8f0]">
+                        {departments.map((dept, idx) => (
+                          <tr key={idx} className="group">
+                            <td className="py-4 px-2">
+                              <input 
+                                type="text" 
+                                value={dept.code} 
+                                onChange={(e) => updateDept(idx, 'code', e.target.value)}
+                                className="w-24 px-3 py-2 rounded-lg border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] outline-none font-mono"
+                              />
+                            </td>
+                            <td className="py-4 px-2">
+                              <input 
+                                type="text" 
+                                value={dept.name} 
+                                onChange={(e) => updateDept(idx, 'name', e.target.value)}
+                                className="w-full px-3 py-2 rounded-lg border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] outline-none"
+                              />
+                            </td>
+                            <td className="py-4 px-2 text-right">
+                              <button 
+                                onClick={() => removeDept(idx)}
+                                className="p-2 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                              >
+                                <Trash2 size={18} />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="mt-8 flex justify-end">
+                    <button 
+                      onClick={handleSaveDepartments}
+                      disabled={isSavingDepts}
+                      className={`flex items-center gap-2 px-8 py-3 rounded-xl font-bold transition-all shadow-lg ${
+                        isSavingDepts 
+                          ? 'bg-blue-500 text-white scale-95' 
+                          : 'bg-[#0f172a] text-white hover:bg-[#1e293b]'
+                      }`}
+                    >
+                      <Save size={20} className={isSavingDepts ? 'animate-bounce' : ''} />
+                      {isSavingDepts ? '저장 중...' : '변경사항 저장'}
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>

@@ -371,6 +371,45 @@ app.delete("/api/schedules", asyncHandler(async (req, res) => {
   res.json({ success: true });
 }));
 
+// Admin Settings API Routes
+app.get("/api/admin-settings/password", asyncHandler(async (_req, res) => {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from("admin_settings")
+    .select("setting_value")
+    .eq("setting_key", "entry_password")
+    .maybeSingle();
+
+  if (error) {
+    return res.status(500).json({ error: error.message });
+  }
+
+  const password = data?.setting_value || "";
+  res.json({ password });
+}));
+
+app.post("/api/admin-settings/password", asyncHandler(async (req, res) => {
+  const supabase = getSupabase();
+  const { password } = req.body;
+
+  if (typeof password !== "string") {
+    return res.status(400).json({ error: "password must be a string" });
+  }
+
+  const { error } = await supabase
+    .from("admin_settings")
+    .upsert(
+      { setting_key: "entry_password", setting_value: password },
+      { onConflict: "setting_key" }
+    );
+
+  if (error) {
+    return res.status(500).json({ error: error.message });
+  }
+
+  res.json({ success: true });
+}));
+
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   const message = err instanceof Error ? err.message : "Unknown error";
   console.error(message);
