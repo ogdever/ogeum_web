@@ -35,12 +35,24 @@ const initialDepts = [
 const sanitizeFileName = (name: string) => name.replace(/[^a-zA-Z0-9._-]/g, "_");
 
 const parseDataUrl = (value: string) => {
-	const match = value.match(/^data:(.+);base64,(.+)$/);
-	if (!match) {
+	if (!value.startsWith("data:")) {
 		return null;
 	}
 
-	return { mimeType: match[1], base64: match[2] };
+	const marker = ";base64,";
+	const markerIndex = value.indexOf(marker);
+	if (markerIndex === -1) {
+		return null;
+	}
+
+	const header = value.slice(5, markerIndex);
+	const base64 = value.slice(markerIndex + marker.length);
+	if (!base64) {
+		return null;
+	}
+
+	const mimeType = header.split(";")[0] || "application/octet-stream";
+	return { mimeType, base64 };
 };
 
 const getEnv = (name: string) => {
