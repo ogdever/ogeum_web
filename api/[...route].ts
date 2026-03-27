@@ -315,9 +315,28 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 					return json(res, 400, { error: "file_name is required when uploading file data" });
 				}
 
-				const parsed = parseDataUrl(file_data);
+				const parsed = parseDataUrl(file_data) || (() => {
+					const commaIndex = file_data.indexOf(",");
+					const rawPayload = commaIndex >= 0 ? file_data.slice(commaIndex + 1) : file_data;
+					const cleaned = rawPayload.replace(/\s+/g, "");
+					if (!cleaned) {
+						return null;
+					}
+
+					return {
+						mimeType: "application/octet-stream",
+						base64: cleaned,
+					};
+				})();
 				if (!parsed) {
-					return json(res, 400, { error: "Invalid file_data format" });
+					return json(res, 400, {
+						error: "Invalid file_data format",
+						detail: {
+							length: file_data.length,
+							hasComma: file_data.includes(","),
+							prefix: file_data.slice(0, 40),
+						},
+					});
 				}
 
 				const safeFileName = sanitizeFileName(file_name);
