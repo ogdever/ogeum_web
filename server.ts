@@ -1,5 +1,6 @@
 import express from "express";
 import { createClient } from "@supabase/supabase-js";
+import { createHmac, timingSafeEqual } from "crypto";
 import dotenv from "dotenv";
 import path from "path";
 
@@ -99,6 +100,55 @@ const sanitizeFileName = (name: string) => name.replace(/[^a-zA-Z0-9._-]/g, "_")
 const getPublicUrl = (filePath: string) => {
   const { data } = getSupabase().storage.from(getStorageBucket()).getPublicUrl(filePath);
   return data.publicUrl;
+};
+
+const safeEqual = (a: string, b: string): boolean => {
+  try {
+    const maxLen = Math.max(a.length, b.length, 1);
+    const bufA = Buffer.alloc(maxLen, 0);
+    const bufB = Buffer.alloc(maxLen, 0);
+    Buffer.from(a).copy(bufA);
+    Buffer.from(b).copy(bufB);
+    return timingSafeEqual(bufA, bufB) && a.length === b.length;
+  } catch {
+    return false;
+  }
+};
+
+const createAdminToken = (): string => {
+  const secret = process.env.ADMIN_TOKEN_SECRET || "";
+  const ts = Date.now().toString();
+  const sig = createHmac("sha256", secret).update(ts).digest("hex");
+  return `${ts}.${sig}`;
+};
+
+const validateAdminToken = (token: string): boolean => {
+  try {
+    const secret = process.env.ADMIN_TOKEN_SECRET || "";
+    if (!secret) return false;
+    const dot = token.indexOf(".");
+    if (dot === -1) return false;
+    const ts = token.slice(0, dot);
+    const sig = token.slice(dot + 1);
+    const tsNum = parseInt(ts, 10);
+    if (isNaN(tsNum)) return false;
+    if (Date.now() - tsNum > 24 * 60 * 60 * 1000) return false;
+    const expected = createHmac("sha256", secret).update(ts).digest("hex");
+    return safeEqual(sig, expected);
+  } catch {
+    return false;
+  }
+};
+
+const isAdminRequest = (req: express.Request): boolean => {
+  const auth = req.headers.authorization ?? "";
+  if (!auth.startsWith("Bearer ")) return false;
+  const token = auth.slice(7).trim();
+  try {
+    return validateAdminToken(token);
+  } catch {
+    return false;
+  }
 };
 
 const ensureDefaultDepartments = async () => {
@@ -295,6 +345,9 @@ app.delete("/api/repairs/:id", asyncHandler(async (req, res) => {
 }));
 
 app.post("/api/departments", asyncHandler(async (req, res) => {
+  if (!isAdminRequest(req)) {
+    return res.status(403).json({ error: "Unauthorized" });
+  }
   const supabase = getSupabase();
   const { departments } = req.body;
   if (!Array.isArray(departments)) {
@@ -324,6 +377,9 @@ app.post("/api/departments", asyncHandler(async (req, res) => {
 }));
 
 app.post("/api/attachments/bulk-delete", asyncHandler(async (req, res) => {
+  if (!isAdminRequest(req)) {
+    return res.status(403).json({ error: "Unauthorized" });
+  }
   const { today } = req.body || {};
   if (typeof today !== "string") {
     return res.status(400).json({ error: "today must be a string in YYYY-MM-DD format" });
@@ -509,7 +565,48 @@ app.delete("/api/schedules", asyncHandler(async (req, res) => {
 }));
 
 // Admin Settings API Routes
-app.get("/api/admin-settings/password", asyncHandler(async (_req, res) => {
+app.post("/api/admin/login", asyncHandler(async (req, res) => {
+  const adminId = process.env.ADMIN_ID || "";
+  const adminPassword = process.env.ADMIN_PASSWORD || "";
+  const { id, password } = req.body || {};
+  const valid =
+    safeEqual(String(id ?? ""), adminId) &&
+    safeEqual(String(password ?? ""), adminPassword);
+  if (valid) {
+    return res.json({ token: createAdminToken() });
+  }
+  res.status(401).json({ error: "인증 실패" });
+}));
+
+app.get("/api/entry-password/required", asyncHandler(async (_req, res) => {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from("admin_settings")
+    .select("setting_value")
+    .eq("setting_key", "entry_password")
+    .maybeSingle();
+  if (error) return res.status(500).json({ error: error.message });
+  res.json({ required: !!(data?.setting_value?.trim()) });
+}));
+
+app.post("/api/entry-password/verify", asyncHandler(async (req, res) => {
+  const supabase = getSupabase();
+  const { password } = req.body || {};
+  const { data, error } = await supabase
+    .from("admin_settings")
+    .select("setting_value")
+    .eq("setting_key", "entry_password")
+    .maybeSingle();
+  if (error) return res.status(500).json({ error: error.message });
+  const stored = data?.setting_value ?? "";
+  if (!stored.trim()) return res.json({ valid: true });
+  res.json({ valid: safeEqual(String(password ?? ""), stored) });
+}));
+
+app.get("/api/admin-settings/password", asyncHandler(async (req, res) => {
+  if (!isAdminRequest(req)) {
+    return res.status(403).json({ error: "Unauthorized" });
+  }
   const supabase = getSupabase();
   const { data, error } = await supabase
     .from("admin_settings")
@@ -526,6 +623,9 @@ app.get("/api/admin-settings/password", asyncHandler(async (_req, res) => {
 }));
 
 app.post("/api/admin-settings/password", asyncHandler(async (req, res) => {
+  if (!isAdminRequest(req)) {
+    return res.status(403).json({ error: "Unauthorized" });
+  }
   const supabase = getSupabase();
   const { password } = req.body;
 

@@ -1,9 +1,11 @@
 import { createClient } from "@supabase/supabase-js";
+import { createHmac, timingSafeEqual } from "crypto";
 
 type ApiRequest = {
 	method?: string;
 	url?: string;
 	body?: unknown;
+	headers?: Record<string, string | string[] | undefined>;
 };
 
 type ApiResponse = {
@@ -93,6 +95,62 @@ const getSupabase = () => {
 const getPublicUrl = (filePath: string) => {
 	const { data } = getSupabase().storage.from(getStorageBucket()).getPublicUrl(filePath);
 	return data.publicUrl;
+};
+
+const safeEqual = (a: string, b: string): boolean => {
+	try {
+		const maxLen = Math.max(a.length, b.length, 1);
+		const bufA = Buffer.alloc(maxLen, 0);
+		const bufB = Buffer.alloc(maxLen, 0);
+		Buffer.from(a).copy(bufA);
+		Buffer.from(b).copy(bufB);
+		return timingSafeEqual(bufA, bufB) && a.length === b.length;
+	} catch {
+		return false;
+	}
+};
+
+const createAdminToken = (): string => {
+	const secret = getEnv("ADMIN_TOKEN_SECRET");
+	const ts = Date.now().toString();
+	const sig = createHmac("sha256", secret).update(ts).digest("hex");
+	return `${ts}.${sig}`;
+};
+
+const validateAdminToken = (token: string): boolean => {
+	try {
+		const dot = token.indexOf(".");
+		if (dot === -1) return false;
+		const ts = token.slice(0, dot);
+		const sig = token.slice(dot + 1);
+		const tsNum = parseInt(ts, 10);
+		if (isNaN(tsNum)) return false;
+		if (Date.now() - tsNum > 24 * 60 * 60 * 1000) return false;
+		const secret = getEnv("ADMIN_TOKEN_SECRET");
+		const expected = createHmac("sha256", secret).update(ts).digest("hex");
+		return safeEqual(sig, expected);
+	} catch {
+		return false;
+	}
+};
+
+const getAdminTokenFromRequest = (req: ApiRequest): string | null => {
+	const raw = req.headers?.["authorization"] ?? req.headers?.["Authorization"] ?? "";
+	const value = Array.isArray(raw) ? (raw[0] ?? "") : raw;
+	if (typeof value === "string" && value.startsWith("Bearer ")) {
+		return value.slice(7).trim();
+	}
+	return null;
+};
+
+const isAdminRequest = (req: ApiRequest): boolean => {
+	const token = getAdminTokenFromRequest(req);
+	if (!token) return false;
+	try {
+		return validateAdminToken(token);
+	} catch {
+		return false;
+	}
 };
 
 const ensureDefaultDepartments = async () => {
@@ -233,6 +291,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 		}
 
 		if (pathname === "/api/departments" && method === "POST") {
+			if (!isAdminRequest(req)) {
+				return json(res, 403, { error: "Unauthorized" });
+			}
 			const body = parseBody(req.body);
 			const departments = Array.isArray(body.departments) ? body.departments : null;
 
@@ -263,6 +324,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 		}
 
 		if (pathname === "/api/attachments/bulk-delete" && method === "POST") {
+			if (!isAdminRequest(req)) {
+				return json(res, 403, { error: "Unauthorized" });
+			}
 			const body = parseBody(req.body);
 			const { today } = body;
 
@@ -272,6 +336,45 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 
 			const result = await bulkDeleteAttachmentsByToday(today);
 			return json(res, 200, { success: true, ...result });
+		}
+
+		// Admin login — credentials checked server-side, never exposed to client
+		if (pathname === "/api/admin/login" && method === "POST") {
+			const body = parseBody(req.body);
+			const adminId = getEnv("ADMIN_ID");
+			const adminPassword = getEnv("ADMIN_PASSWORD");
+			const valid =
+				safeEqual(String(body.id ?? ""), adminId) &&
+				safeEqual(String(body.password ?? ""), adminPassword);
+			if (valid) {
+				return json(res, 200, { token: createAdminToken() });
+			}
+			return json(res, 401, { error: "인증 실패" });
+		}
+
+		// Entry password: check if required — returns bool only, never the password itself
+		if (pathname === "/api/entry-password/required" && method === "GET") {
+			const { data, error } = await supabase
+				.from("admin_settings")
+				.select("setting_value")
+				.eq("setting_key", "entry_password")
+				.maybeSingle();
+			if (error) return json(res, 500, { error: error.message });
+			return json(res, 200, { required: !!(data?.setting_value?.trim()) });
+		}
+
+		// Entry password: server-side verify — returns {valid: bool}, never the password
+		if (pathname === "/api/entry-password/verify" && method === "POST") {
+			const body = parseBody(req.body);
+			const { data, error } = await supabase
+				.from("admin_settings")
+				.select("setting_value")
+				.eq("setting_key", "entry_password")
+				.maybeSingle();
+			if (error) return json(res, 500, { error: error.message });
+			const stored = data?.setting_value ?? "";
+			if (!stored.trim()) return json(res, 200, { valid: true });
+			return json(res, 200, { valid: safeEqual(String(body.password ?? ""), stored) });
 		}
 
 		if (pathname === "/api/repairs" && method === "GET") {
@@ -531,6 +634,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 
 		// Admin Settings API
 		if (pathname === "/api/admin-settings/password" && method === "GET") {
+			if (!isAdminRequest(req)) {
+				return json(res, 403, { error: "Unauthorized" });
+			}
 			const { data, error } = await supabase
 				.from("admin_settings")
 				.select("setting_value")
@@ -546,6 +652,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 		}
 
 		if (pathname === "/api/admin-settings/password" && method === "POST") {
+			if (!isAdminRequest(req)) {
+				return json(res, 403, { error: "Unauthorized" });
+			}
 			const body = parseBody(req.body);
 			const { password } = body;
 

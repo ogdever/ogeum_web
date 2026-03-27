@@ -22,23 +22,23 @@ export default function PasswordGuard({ onUnlock }: PasswordGuardProps) {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 5000);
 
-      const res = await fetch('/api/admin-settings/password', {
+      const res = await fetch('/api/entry-password/required', {
         signal: controller.signal
       });
-      
+
       clearTimeout(timeoutId);
 
       if (!res.ok) {
         console.error("Failed to fetch password requirement:", res.status);
-        onUnlock();
+        setError("서버 연결에 실패했습니다. 새로고침 해주세요.");
         setIsLoading(false);
         return;
       }
 
       const data = await res.json();
-      const requiresAuth = data.password && data.password.trim() !== "";
+      const requiresAuth = !!data.required;
       setRequiresPassword(requiresAuth);
-      
+
       // If no password required, unlock immediately
       if (!requiresAuth) {
         onUnlock();
@@ -58,8 +58,8 @@ export default function PasswordGuard({ onUnlock }: PasswordGuardProps) {
       setIsLoading(false);
     } catch (err) {
       console.error("Failed to fetch password requirement", err);
-      // On any error, allow entry (fail-open security)
-      onUnlock();
+      // fail-closed: never auto-unlock on error
+      setError("서버 연결에 실패했습니다. 새로고침 해주세요.");
       setIsLoading(false);
     }
   };
@@ -77,7 +77,10 @@ export default function PasswordGuard({ onUnlock }: PasswordGuardProps) {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 5000);
 
-      const res = await fetch('/api/admin-settings/password', {
+      const res = await fetch('/api/entry-password/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: inputPassword }),
         signal: controller.signal
       });
 
@@ -86,11 +89,10 @@ export default function PasswordGuard({ onUnlock }: PasswordGuardProps) {
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
       }
-      
-      const data = await res.json();
-      const correctPassword = data.password;
 
-      if (inputPassword === correctPassword && correctPassword) {
+      const data = await res.json();
+
+      if (data.valid) {
         // Store in localStorage so user doesn't need to re-enter in same browser
         localStorage.setItem('entrancePasswordVerified', 'true');
         localStorage.setItem('verifiedAt', new Date().toISOString());

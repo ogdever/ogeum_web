@@ -96,13 +96,16 @@ export default function App() {
   const [isSavingSchedule, setIsSavingSchedule] = useState(false);
   const [isDeletingSchedule, setIsDeletingSchedule] = useState(false);
   const [error, setError] = useState("");
+  const [adminToken, setAdminToken] = useState("");
   const [entryPassword, setEntryPassword] = useState("");
   const [isSavingEntryPassword, setIsSavingEntryPassword] = useState(false);
   const [isBulkDeletingAttachments, setIsBulkDeletingAttachments] = useState(false);
 
-  const fetchDepartments = async () => {
+  const fetchDepartments = async (token?: string) => {
     try {
-      const res = await fetch('/api/departments');
+      const headers: Record<string, string> = {};
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const res = await fetch('/api/departments', { headers });
       if (res.ok) {
         const data = await res.json();
         setDepartments(data);
@@ -435,21 +438,35 @@ export default function App() {
     }
   };
 
-  const handleAdminLogin = (e: React.FormEvent) => {
+  const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (adminId === "ogeumadmin" && adminPw === "sen2021!wi") {
-      setIsAdminLoggedIn(true);
-      setError("");
-      // Fetch current entry password
-      fetchEntryPassword();
-    } else {
-      setError("ID 또는 비밀번호가 올바르지 않습니다.");
+    setError("");
+    try {
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: adminId, password: adminPw })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAdminToken(data.token);
+        setIsAdminLoggedIn(true);
+        fetchEntryPassword(data.token);
+        fetchDepartments(data.token);
+      } else {
+        setError("ID 또는 비밀번호가 올바르지 않습니다.");
+      }
+    } catch (err) {
+      console.error("Admin login failed", err);
+      setError("로그인 중 오류가 발생했습니다. 네트워크 연결을 확인해 주세요.");
     }
   };
 
-  const fetchEntryPassword = async () => {
+  const fetchEntryPassword = async (token?: string) => {
     try {
-      const res = await fetch('/api/admin-settings/password');
+      const headers: Record<string, string> = {};
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const res = await fetch('/api/admin-settings/password', { headers });
       if (res.ok) {
         const data = await res.json();
         setEntryPassword(data.password || "");
@@ -464,7 +481,10 @@ export default function App() {
     try {
       const res = await fetch('/api/admin-settings/password', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${adminToken}`
+        },
         body: JSON.stringify({ password: entryPassword })
       });
       if (res.ok) {
@@ -489,7 +509,10 @@ export default function App() {
     try {
       const res = await fetch('/api/attachments/bulk-delete', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${adminToken}`
+        },
         // Use the user's local computer date as requested.
         body: JSON.stringify({ today: formatDate(new Date()) })
       });
@@ -517,12 +540,15 @@ export default function App() {
     try {
       const res = await fetch('/api/departments', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${adminToken}`
+        },
         body: JSON.stringify({ departments })
       });
       if (res.ok) {
         alert("부서 정보가 저장되었습니다.");
-        fetchDepartments();
+        fetchDepartments(adminToken);
       } else {
         const body = await res.json().catch(() => ({}));
         alert("저장 실패: " + (body.error || `HTTP ${res.status}`));
@@ -1251,7 +1277,7 @@ export default function App() {
           <header className="mb-8 flex items-center justify-between">
             <div className="flex items-center gap-4">
               <button 
-                onClick={() => { setView('main'); setIsAdminLoggedIn(false); setAdminId(""); setAdminPw(""); }} 
+                onClick={() => { setView('main'); setIsAdminLoggedIn(false); setAdminId(""); setAdminPw(""); setAdminToken(""); }} 
                 className="p-2 hover:bg-white rounded-lg transition-colors border border-[#e2e8f0]"
               >
                 <ChevronLeft size={24} />
@@ -1260,7 +1286,7 @@ export default function App() {
             </div>
             {isAdminLoggedIn && (
               <button 
-                onClick={() => setIsAdminLoggedIn(false)} 
+                onClick={() => { setIsAdminLoggedIn(false); setAdminToken(""); }}
                 className="flex items-center gap-2 px-4 py-2 bg-red-50 text-red-600 rounded-xl font-bold hover:bg-red-100 transition-colors"
               >
                 <LogOut size={18} />
