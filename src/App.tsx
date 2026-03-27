@@ -545,6 +545,30 @@ export default function App() {
     reader.readAsArrayBuffer(file);
   };
 
+  const handleDownloadFile = async (fileUrl?: string, fileName?: string) => {
+    if (!fileUrl) return;
+
+    try {
+      const res = await fetch(fileUrl);
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+
+      const blob = await res.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = fileName || 'download';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+    } catch (err) {
+      console.error('Failed to download file', err);
+      window.open(fileUrl, '_blank', 'noopener,noreferrer');
+    }
+  };
+
   const renderHeader = (title: string, onBack?: () => void) => (
     <header className="mb-8 flex flex-col md:flex-row items-center justify-between gap-4">
       <div className="flex items-center gap-4">
@@ -1449,13 +1473,13 @@ export default function App() {
                   </div>
                 ) : (
                   schedules.filter(s => s.file_name).map((item, idx) => (
-                    <motion.a
+                    <motion.button
+                      type="button"
                       initial={{ opacity: 0, x: -10 }}
                       animate={{ opacity: 1, x: 0 }}
                       transition={{ delay: idx * 0.1 }}
                       key={idx}
-                      href={item.file_data}
-                      download={item.file_name}
+                      onClick={() => handleDownloadFile(item.file_data, item.file_name)}
                       className="flex items-center gap-3 p-3 bg-white border border-[#e2e8f0] rounded-xl hover:border-[#3b82f6] hover:shadow-sm transition-all group"
                     >
                       <div className="bg-blue-50 p-2 rounded-lg text-[#3b82f6] group-hover:bg-[#3b82f6] group-hover:text-white transition-colors">
@@ -1466,7 +1490,7 @@ export default function App() {
                         <p className="text-[10px] text-[#64748b]">{item.dept_name}</p>
                       </div>
                       <Download size={14} className="text-[#94a3b8] group-hover:text-[#3b82f6]" />
-                    </motion.a>
+                    </motion.button>
                   ))
                 )}
               </div>
@@ -1520,14 +1544,14 @@ export default function App() {
                         </div>
                         {item.file_name && (
                           <div className="mt-3 pl-2">
-                            <a 
-                              href={item.file_data} 
-                              download={item.file_name}
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadFile(item.file_data, item.file_name)}
                               className="inline-flex items-center gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors"
                             >
                               <Download size={14} />
                               {item.file_name}
-                            </a>
+                            </button>
                           </div>
                         )}
                       </motion.div>
