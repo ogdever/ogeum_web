@@ -114,11 +114,6 @@ export default function App() {
     fetchDepartments();
   }, []);
 
-  // Password protection: Show PasswordGuard until entry is unlocked
-  if (!isEntryUnlocked) {
-    return <PasswordGuard onUnlock={() => setIsEntryUnlocked(true)} />;
-  }
-
   const fetchSchedules = async (date: string) => {
     try {
       const res = await fetch(`/api/schedules/${date}`);
@@ -993,6 +988,11 @@ export default function App() {
       {renderModals()}
     </div>
   );
+
+  // Password protection guard at render time
+  if (!isEntryUnlocked) {
+    return <PasswordGuard onUnlock={() => setIsEntryUnlocked(true)} />;
+  }
   
   if (view === 'academic') {
     return (
