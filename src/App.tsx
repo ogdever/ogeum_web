@@ -382,9 +382,13 @@ export default function App() {
         await fetchSchedules(formatDate(selectedDate));
         setIsEditorOpen(false);
         setActiveDept(null);
+      } else {
+        const body = await res.json().catch(() => ({}));
+        alert("저장 실패: " + (body.error || `HTTP ${res.status}`));
       }
     } catch (err) {
       console.error("Failed to save schedule", err);
+      alert("저장 중 오류가 발생했습니다. 네트워크 연결을 확인해 주세요.");
     } finally {
       setIsSavingSchedule(false);
     }
@@ -513,8 +517,9 @@ export default function App() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 5 * 1024 * 1024) {
-      alert("파일 크기는 5MB 이하여야 합니다.");
+    // Vercel serverless request size limit can reject larger JSON payloads.
+    if (file.size > 3 * 1024 * 1024) {
+      alert("첨부파일은 3MB 이하여야 합니다.");
       return;
     }
 
