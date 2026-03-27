@@ -98,6 +98,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [entryPassword, setEntryPassword] = useState("");
   const [isSavingEntryPassword, setIsSavingEntryPassword] = useState(false);
+  const [isBulkDeletingAttachments, setIsBulkDeletingAttachments] = useState(false);
 
   const fetchDepartments = async () => {
     try {
@@ -477,6 +478,37 @@ export default function App() {
       alert("저장 중 오류가 발생했습니다. 네트워크 연결을 확인해 주세요.");
     } finally {
       setTimeout(() => setIsSavingEntryPassword(false), 800);
+    }
+  };
+
+  const handleBulkDeleteAttachments = async () => {
+    const ok = window.confirm("오늘 날짜 기준 7일 전(포함) 첨부파일을 일괄 삭제하시겠습니까?");
+    if (!ok) return;
+
+    setIsBulkDeletingAttachments(true);
+    try {
+      const res = await fetch('/api/attachments/bulk-delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        // Use the user's local computer date as requested.
+        body: JSON.stringify({ today: formatDate(new Date()) })
+      });
+
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert("일괄 삭제 실패: " + (body.error || `HTTP ${res.status}`));
+        return;
+      }
+
+      const cleanedCount = Number(body.cleanedCount || 0);
+      const cutoffDate = body.cutoffDate ? ` (기준일: ${body.cutoffDate})` : "";
+      alert(`첨부파일 ${cleanedCount}건을 일괄 삭제했습니다.${cutoffDate}`);
+      await fetchSchedules(formatDate(selectedDate));
+    } catch (err) {
+      console.error("Failed to bulk delete attachments", err);
+      alert("일괄 삭제 중 오류가 발생했습니다. 네트워크 연결을 확인해 주세요.");
+    } finally {
+      setIsBulkDeletingAttachments(false);
     }
   };
 
@@ -1315,6 +1347,34 @@ export default function App() {
                   >
                     <Save size={20} className={isSavingEntryPassword ? 'animate-bounce' : ''} />
                     {isSavingEntryPassword ? '저장 중...' : '진입 암호 저장'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] overflow-hidden">
+                <div className="p-6 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
+                  <div className="flex items-center gap-3">
+                    <div className="bg-red-50 p-2 rounded-lg border border-red-200">
+                      <Trash2 size={20} className="text-red-600" />
+                    </div>
+                    <h2 className="text-xl font-bold text-[#0f172a]">첨부파일 일괄 삭제</h2>
+                  </div>
+                </div>
+                <div className="p-6 space-y-4">
+                  <p className="text-[#64748b] text-sm">
+                    현재 컴퓨터의 오늘 날짜를 기준으로 7일 전(포함) 첨부파일을 Supabase에서 일괄 삭제합니다.
+                  </p>
+                  <button
+                    onClick={handleBulkDeleteAttachments}
+                    disabled={isBulkDeletingAttachments}
+                    className={`w-full flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-bold transition-all shadow-lg ${
+                      isBulkDeletingAttachments
+                        ? 'bg-red-400 text-white scale-95'
+                        : 'bg-red-600 text-white hover:bg-red-700 shadow-red-100'
+                    }`}
+                  >
+                    <Trash2 size={20} className={isBulkDeletingAttachments ? 'animate-pulse' : ''} />
+                    {isBulkDeletingAttachments ? '삭제 중...' : '첨부파일 일괄 삭제'}
                   </button>
                 </div>
               </div>
