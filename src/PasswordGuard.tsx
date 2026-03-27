@@ -19,33 +19,46 @@ export default function PasswordGuard({ onUnlock }: PasswordGuardProps) {
 
   const checkPasswordRequirement = async () => {
     try {
-      const res = await fetch('/api/admin-settings/password');
-      if (res.ok) {
-        const data = await res.json();
-        const requiresAuth = data.password && data.password.trim() !== "";
-        setRequiresPassword(requiresAuth);
-        
-        // If no password required, unlock immediately
-        if (!requiresAuth) {
-          onUnlock();
-          setIsLoading(false);
-          return;
-        }
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
 
-        // Check if user already verified in this browser
-        const isVerified = localStorage.getItem('entrancePasswordVerified');
-        if (isVerified) {
-          // Still need to verify credentials are correct
-          onUnlock();
-          setIsLoading(false);
-          return;
-        }
+      const res = await fetch('/api/admin-settings/password', {
+        signal: controller.signal
+      });
+      
+      clearTimeout(timeoutId);
 
-        // Require password entry
+      if (!res.ok) {
+        console.error("Failed to fetch password requirement:", res.status);
+        onUnlock();
         setIsLoading(false);
+        return;
       }
+
+      const data = await res.json();
+      const requiresAuth = data.password && data.password.trim() !== "";
+      setRequiresPassword(requiresAuth);
+      
+      // If no password required, unlock immediately
+      if (!requiresAuth) {
+        onUnlock();
+        setIsLoading(false);
+        return;
+      }
+
+      // Check if user already verified in this browser
+      const isVerified = localStorage.getItem('entrancePasswordVerified');
+      if (isVerified) {
+        onUnlock();
+        setIsLoading(false);
+        return;
+      }
+
+      // Require password entry
+      setIsLoading(false);
     } catch (err) {
       console.error("Failed to fetch password requirement", err);
+      // On any error, allow entry (fail-open security)
       onUnlock();
       setIsLoading(false);
     }
@@ -55,14 +68,29 @@ export default function PasswordGuard({ onUnlock }: PasswordGuardProps) {
     e.preventDefault();
     setError("");
 
+    if (!inputPassword) {
+      setError("비밀번호를 입력하세요.");
+      return;
+    }
+
     try {
-      const res = await fetch('/api/admin-settings/password');
-      if (!res.ok) throw new Error("Failed to fetch password");
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+
+      const res = await fetch('/api/admin-settings/password', {
+        signal: controller.signal
+      });
+
+      clearTimeout(timeoutId);
+
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
       
       const data = await res.json();
       const correctPassword = data.password;
 
-      if (inputPassword === correctPassword) {
+      if (inputPassword === correctPassword && correctPassword) {
         // Store in localStorage so user doesn't need to re-enter in same browser
         localStorage.setItem('entrancePasswordVerified', 'true');
         localStorage.setItem('verifiedAt', new Date().toISOString());
@@ -72,8 +100,12 @@ export default function PasswordGuard({ onUnlock }: PasswordGuardProps) {
         setInputPassword("");
       }
     } catch (err) {
-      setError("오류가 발생했습니다.");
       console.error("Password verification failed", err);
+      if (err instanceof Error && err.name === 'AbortError') {
+        setError("요청 시간 초과. 다시 시도해주세요.");
+      } else {
+        setError("네트워크 오류가 발생했습니다.");
+      }
     }
   };
 
