@@ -115,6 +115,23 @@ export default function App() {
     fetchDepartments();
   }, []);
 
+  const cleanupOldAttachments = async () => {
+    try {
+      await fetch('/api/attachments/cleanup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        // Use the user's local computer date as requested.
+        body: JSON.stringify({ today: formatDate(new Date()) })
+      });
+    } catch (err) {
+      console.error('Failed to cleanup old attachments', err);
+    }
+  };
+
+  useEffect(() => {
+    cleanupOldAttachments();
+  }, []);
+
   const fetchSchedules = async (date: string) => {
     try {
       const res = await fetch(`/api/schedules/${date}`);

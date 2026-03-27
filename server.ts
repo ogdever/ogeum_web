@@ -101,6 +101,75 @@ const getPublicUrl = (filePath: string) => {
   return data.publicUrl;
 };
 
+const parseDateOnly = (value: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return null;
+  return date;
+};
+
+const formatDateOnly = (date: Date) => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+};
+
+const cleanupOldAttachmentsByToday = async (today: string) => {
+  const baseDate = parseDateOnly(today);
+  if (!baseDate) {
+    throw new Error("Invalid today format. Expected YYYY-MM-DD");
+  }
+
+  const cutoff = new Date(baseDate);
+  cutoff.setDate(cutoff.getDate() - 7);
+  const cutoffDate = formatDateOnly(cutoff);
+
+  const supabase = getSupabase();
+  const { data: oldRows, error: selectError } = await supabase
+    .from("schedules")
+    .select("id, file_path")
+    .not("file_path", "is", null)
+    .lt("date", cutoffDate);
+
+  if (selectError) {
+    throw selectError;
+  }
+
+  const rows = (oldRows || []) as Array<{ id: number; file_path: string | null }>;
+  const filePaths = rows
+    .map((row) => row.file_path)
+    .filter((path): path is string => !!path);
+
+  if (filePaths.length > 0) {
+    const { error: storageError } = await supabase.storage
+      .from(getStorageBucket())
+      .remove(filePaths);
+    if (storageError) {
+      console.error("Attachment storage cleanup warning:", storageError.message);
+    }
+  }
+
+  if (rows.length > 0) {
+    const ids = rows.map((row) => row.id);
+    const { error: updateError } = await supabase
+      .from("schedules")
+      .update({
+        file_name: null,
+        file_path: null,
+        file_data: null,
+        updated_at: new Date().toISOString(),
+      } as any)
+      .in("id", ids);
+
+    if (updateError) {
+      throw updateError;
+    }
+  }
+
+  return { cleanedCount: rows.length, cutoffDate };
+};
+
 const ensureDefaultDepartments = async () => {
   const supabase = getSupabase();
   const { count, error } = await supabase
@@ -252,6 +321,16 @@ app.post("/api/departments", asyncHandler(async (req, res) => {
   }
 
   res.json({ success: true });
+}));
+
+app.post("/api/attachments/cleanup", asyncHandler(async (req, res) => {
+  const { today } = req.body || {};
+  if (typeof today !== "string") {
+    return res.status(400).json({ error: "today must be a string in YYYY-MM-DD format" });
+  }
+
+  const result = await cleanupOldAttachmentsByToday(today);
+  res.json({ success: true, ...result });
 }));
 
 app.get("/api/schedules/:date", asyncHandler(async (req, res) => {
