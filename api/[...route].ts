@@ -139,7 +139,8 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 		const rawUrl = req.url || "/";
 		const url = new URL(rawUrl.startsWith("http") ? rawUrl : `https://ogeumnest.vercel.app${rawUrl}`);
 		// Normalise: always have /api/ prefix regardless of how Vercel passes the URL
-		const pathname = url.pathname.startsWith("/api/") ? url.pathname : `/api${url.pathname}`;
+		const prefixedPath = url.pathname.startsWith("/api/") ? url.pathname : `/api${url.pathname}`;
+		const pathname = (prefixedPath.replace(/\/+$/, "") || "/api") as string;
 		const supabase = getSupabase();
 
 		if (pathname === "/api/departments" && method === "GET") {
