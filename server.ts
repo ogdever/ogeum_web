@@ -582,11 +582,14 @@ app.get("/api/entry-password/required", asyncHandler(async (_req, res) => {
   const supabase = getSupabase();
   const { data, error } = await supabase
     .from("admin_settings")
-    .select("setting_value")
+    .select("setting_value, updated_at")
     .eq("setting_key", "entry_password")
     .maybeSingle();
   if (error) return res.status(500).json({ error: error.message });
-  res.json({ required: !!(data?.setting_value?.trim()) });
+  res.json({
+    required: !!(data?.setting_value?.trim()),
+    passwordUpdatedAt: data?.updated_at || null,
+  });
 }));
 
 app.post("/api/entry-password/verify", asyncHandler(async (req, res) => {
@@ -594,13 +597,18 @@ app.post("/api/entry-password/verify", asyncHandler(async (req, res) => {
   const { password } = req.body || {};
   const { data, error } = await supabase
     .from("admin_settings")
-    .select("setting_value")
+    .select("setting_value, updated_at")
     .eq("setting_key", "entry_password")
     .maybeSingle();
   if (error) return res.status(500).json({ error: error.message });
   const stored = data?.setting_value ?? "";
-  if (!stored.trim()) return res.json({ valid: true });
-  res.json({ valid: safeEqual(String(password ?? ""), stored) });
+  if (!stored.trim()) {
+    return res.json({ valid: true, passwordUpdatedAt: data?.updated_at || null });
+  }
+  res.json({
+    valid: safeEqual(String(password ?? ""), stored),
+    passwordUpdatedAt: data?.updated_at || null,
+  });
 }));
 
 app.get("/api/admin-settings/password", asyncHandler(async (req, res) => {
@@ -633,10 +641,28 @@ app.post("/api/admin-settings/password", asyncHandler(async (req, res) => {
     return res.status(400).json({ error: "password must be a string" });
   }
 
+  const { data: existing, error: selectError } = await supabase
+    .from("admin_settings")
+    .select("setting_value")
+    .eq("setting_key", "entry_password")
+    .maybeSingle();
+
+  if (selectError) {
+    return res.status(500).json({ error: selectError.message });
+  }
+
+  if (safeEqual(String(existing?.setting_value ?? ""), password)) {
+    return res.json({ success: true, changed: false });
+  }
+
   const { error } = await supabase
     .from("admin_settings")
     .upsert(
-      { setting_key: "entry_password", setting_value: password } as any,
+      {
+        setting_key: "entry_password",
+        setting_value: password,
+        updated_at: new Date().toISOString(),
+      } as any,
       { onConflict: "setting_key" }
     );
 
@@ -644,7 +670,7 @@ app.post("/api/admin-settings/password", asyncHandler(async (req, res) => {
     return res.status(500).json({ error: error.message });
   }
 
-  res.json({ success: true });
+  res.json({ success: true, changed: true });
 }));
 
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

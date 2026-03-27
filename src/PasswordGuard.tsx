@@ -13,6 +13,12 @@ export default function PasswordGuard({ onUnlock }: PasswordGuardProps) {
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(true);
 
+  const toTime = (value?: string | null): number => {
+    if (!value) return 0;
+    const time = Date.parse(value);
+    return Number.isNaN(time) ? 0 : time;
+  };
+
   useEffect(() => {
     checkPasswordRequirement();
   }, []);
@@ -37,22 +43,37 @@ export default function PasswordGuard({ onUnlock }: PasswordGuardProps) {
 
       const data = await res.json();
       const requiresAuth = !!data.required;
+      const passwordUpdatedAt = typeof data.passwordUpdatedAt === 'string' ? data.passwordUpdatedAt : null;
       setRequiresPassword(requiresAuth);
 
       // If no password required, unlock immediately
       if (!requiresAuth) {
+        localStorage.removeItem('entrancePasswordVerified');
+        localStorage.removeItem('entrancePasswordVersion');
+        localStorage.removeItem('verifiedAt');
         onUnlock();
         setIsLoading(false);
         return;
       }
 
-      // Check if user already verified in this browser
-      const isVerified = localStorage.getItem('entrancePasswordVerified');
-      if (isVerified) {
+      // If already verified and password was not changed after verification, keep unlocked.
+      const isVerified = localStorage.getItem('entrancePasswordVerified') === 'true';
+      const verifiedAt = localStorage.getItem('verifiedAt');
+      const verifiedAtTime = toTime(verifiedAt);
+      const updatedAtTime = toTime(passwordUpdatedAt);
+
+      if (isVerified && verifiedAtTime > 0 && verifiedAtTime >= updatedAtTime) {
+        if (passwordUpdatedAt) {
+          localStorage.setItem('entrancePasswordVersion', passwordUpdatedAt);
+        }
         onUnlock();
         setIsLoading(false);
         return;
       }
+
+      localStorage.removeItem('entrancePasswordVerified');
+      localStorage.removeItem('entrancePasswordVersion');
+      localStorage.removeItem('verifiedAt');
 
       // Require password entry
       setIsLoading(false);
@@ -93,9 +114,15 @@ export default function PasswordGuard({ onUnlock }: PasswordGuardProps) {
       const data = await res.json();
 
       if (data.valid) {
+        const passwordUpdatedAt = typeof data.passwordUpdatedAt === 'string' ? data.passwordUpdatedAt : null;
         // Store in localStorage so user doesn't need to re-enter in same browser
         localStorage.setItem('entrancePasswordVerified', 'true');
         localStorage.setItem('verifiedAt', new Date().toISOString());
+        if (passwordUpdatedAt) {
+          localStorage.setItem('entrancePasswordVersion', passwordUpdatedAt);
+        } else {
+          localStorage.removeItem('entrancePasswordVersion');
+        }
         onUnlock();
       } else {
         setError("암호가 일치하지 않습니다.");

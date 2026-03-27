@@ -356,11 +356,14 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 		if (pathname === "/api/entry-password/required" && method === "GET") {
 			const { data, error } = await supabase
 				.from("admin_settings")
-				.select("setting_value")
+				.select("setting_value, updated_at")
 				.eq("setting_key", "entry_password")
 				.maybeSingle();
 			if (error) return json(res, 500, { error: error.message });
-			return json(res, 200, { required: !!(data?.setting_value?.trim()) });
+			return json(res, 200, {
+				required: !!(data?.setting_value?.trim()),
+				passwordUpdatedAt: data?.updated_at || null,
+			});
 		}
 
 		// Entry password: server-side verify — returns {valid: bool}, never the password
@@ -368,13 +371,18 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 			const body = parseBody(req.body);
 			const { data, error } = await supabase
 				.from("admin_settings")
-				.select("setting_value")
+				.select("setting_value, updated_at")
 				.eq("setting_key", "entry_password")
 				.maybeSingle();
 			if (error) return json(res, 500, { error: error.message });
 			const stored = data?.setting_value ?? "";
-			if (!stored.trim()) return json(res, 200, { valid: true });
-			return json(res, 200, { valid: safeEqual(String(body.password ?? ""), stored) });
+			if (!stored.trim()) {
+				return json(res, 200, { valid: true, passwordUpdatedAt: data?.updated_at || null });
+			}
+			return json(res, 200, {
+				valid: safeEqual(String(body.password ?? ""), stored),
+				passwordUpdatedAt: data?.updated_at || null,
+			});
 		}
 
 		if (pathname === "/api/repairs" && method === "GET") {
@@ -662,10 +670,28 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 				return json(res, 400, { error: "password must be a string" });
 			}
 
+			const { data: existing, error: selectError } = await supabase
+				.from("admin_settings")
+				.select("setting_value")
+				.eq("setting_key", "entry_password")
+				.maybeSingle();
+
+			if (selectError) {
+				return json(res, 500, { error: selectError.message });
+			}
+
+			if (safeEqual(String(existing?.setting_value ?? ""), password)) {
+				return json(res, 200, { success: true, changed: false });
+			}
+
 			const { error } = await supabase
 				.from("admin_settings")
 				.upsert(
-					{ setting_key: "entry_password", setting_value: password } as never,
+					{
+						setting_key: "entry_password",
+						setting_value: password,
+						updated_at: new Date().toISOString(),
+					} as never,
 					{ onConflict: "setting_key" }
 				);
 
@@ -673,7 +699,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 				return json(res, 500, { error: error.message });
 			}
 
-			return json(res, 200, { success: true });
+			return json(res, 200, { success: true, changed: true });
 		}
 
 		return json(res, 404, { error: "Not found" });
