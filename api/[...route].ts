@@ -35,24 +35,41 @@ const initialDepts = [
 const sanitizeFileName = (name: string) => name.replace(/[^a-zA-Z0-9._-]/g, "_");
 
 const parseDataUrl = (value: string) => {
-	if (!value.startsWith("data:")) {
+	const trimmed = String(value || "").trim();
+	if (!trimmed) {
 		return null;
 	}
 
-	const marker = ";base64,";
-	const markerIndex = value.indexOf(marker);
-	if (markerIndex === -1) {
-		return null;
+	if (trimmed.startsWith("data:")) {
+		const commaIndex = trimmed.indexOf(",");
+		if (commaIndex === -1) {
+			return null;
+		}
+
+		const meta = trimmed.slice(5, commaIndex);
+		const payload = trimmed.slice(commaIndex + 1);
+		if (!payload) {
+			return null;
+		}
+
+		const isBase64 = /;base64/i.test(meta);
+		const mimeType = (meta.split(";")[0] || "application/octet-stream").trim();
+
+		if (isBase64) {
+			return { mimeType, base64: payload };
+		}
+
+		return {
+			mimeType,
+			base64: Buffer.from(decodeURIComponent(payload), "utf8").toString("base64"),
+		};
 	}
 
-	const header = value.slice(5, markerIndex);
-	const base64 = value.slice(markerIndex + marker.length);
-	if (!base64) {
-		return null;
+	if (/^[A-Za-z0-9+/=\r\n]+$/.test(trimmed)) {
+		return { mimeType: "application/octet-stream", base64: trimmed.replace(/\s+/g, "") };
 	}
 
-	const mimeType = header.split(";")[0] || "application/octet-stream";
-	return { mimeType, base64 };
+	return null;
 };
 
 const getEnv = (name: string) => {
