@@ -39,6 +39,14 @@ interface ScheduleEntry {
   file_name?: string;
   file_path?: string;
   file_data?: string;
+  attachments?: AttachmentItem[];
+}
+
+interface AttachmentItem {
+  file_name: string;
+  file_data: string;
+  file_mime?: string;
+  file_path?: string;
 }
 
 interface RepairEntry {
@@ -88,9 +96,7 @@ export default function App() {
   const [password, setPassword] = useState("");
   const [activeDept, setActiveDept] = useState<{ code: string; name: string } | null>(null);
   const [editContent, setEditContent] = useState("");
-  const [editFileName, setEditFileName] = useState("");
-  const [editFileData, setEditFileData] = useState("");
-  const [editFileMime, setEditFileMime] = useState("application/octet-stream");
+  const [editAttachments, setEditAttachments] = useState<AttachmentItem[]>([]);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [isSavingDepts, setIsSavingDepts] = useState(false);
   const [isSavingSchedule, setIsSavingSchedule] = useState(false);
@@ -355,9 +361,20 @@ export default function App() {
       // Check if there's existing content for this dept on this date
       const existing = schedules.find(s => s.dept_code === password);
       setEditContent(existing ? existing.content : "");
-      setEditFileName(existing?.file_name || "");
-      setEditFileData(existing?.file_data || "");
-      setEditFileMime("application/octet-stream");
+      if (existing?.attachments && existing.attachments.length > 0) {
+        setEditAttachments(existing.attachments.slice(0, 3));
+      } else if (existing?.file_name && existing?.file_data) {
+        setEditAttachments([
+          {
+            file_name: existing.file_name,
+            file_data: existing.file_data,
+            file_mime: "application/octet-stream",
+            file_path: existing.file_path,
+          },
+        ]);
+      } else {
+        setEditAttachments([]);
+      }
       setIsEditorOpen(true);
     } else {
       setError("올바른 암호를 입력해주세요.");
@@ -373,9 +390,7 @@ export default function App() {
       dept_code: activeDept.code,
       dept_name: activeDept.name,
       content: editContent,
-      file_name: editFileName,
-      file_data: editFileData,
-      file_mime: editFileMime
+      attachments: editAttachments.slice(0, 3),
     };
 
     try {
@@ -421,9 +436,7 @@ export default function App() {
       if (res.ok) {
         await fetchSchedules(formatDate(selectedDate));
         setEditContent("");
-        setEditFileName("");
-        setEditFileData("");
-        setEditFileMime("application/octet-stream");
+        setEditAttachments([]);
         setIsEditorOpen(false);
         setActiveDept(null);
       } else {
@@ -576,31 +589,60 @@ export default function App() {
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const selectedFiles = Array.from(e.target.files || []);
+    if (selectedFiles.length === 0) return;
 
-    // Keep payload well under serverless limits and policy requirement.
-    if (file.size > 1 * 1024 * 1024) {
-      alert("첨부파일은 1MB 이하여야 합니다.");
+    const currentCount = editAttachments.length;
+    if (currentCount + selectedFiles.length > 3) {
+      alert("부서별 첨부파일은 최대 3개까지 등록할 수 있습니다.");
+      e.target.value = "";
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const buffer = reader.result as ArrayBuffer;
-      const bytes = new Uint8Array(buffer);
-      let binary = "";
-      for (let i = 0; i < bytes.length; i += 0x8000) {
-        const chunk = bytes.subarray(i, i + 0x8000);
-        binary += String.fromCharCode(...chunk);
-      }
+    const oversized = selectedFiles.find((file) => file.size > 1 * 1024 * 1024);
+    if (oversized) {
+      alert("첨부파일은 각각 1MB 이하여야 합니다.");
+      e.target.value = "";
+      return;
+    }
 
-      const base64 = btoa(binary);
-      setEditFileName(file.name);
-      setEditFileData(`base64:${base64}`);
-      setEditFileMime(file.type || "application/octet-stream");
-    };
-    reader.readAsArrayBuffer(file);
+    const readFileAsAttachment = (file: File) => new Promise<AttachmentItem>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const buffer = reader.result as ArrayBuffer;
+          const bytes = new Uint8Array(buffer);
+          let binary = "";
+          for (let i = 0; i < bytes.length; i += 0x8000) {
+            const chunk = bytes.subarray(i, i + 0x8000);
+            binary += String.fromCharCode(...chunk);
+          }
+
+          const base64 = btoa(binary);
+          resolve({
+            file_name: file.name,
+            file_data: `base64:${base64}`,
+            file_mime: file.type || "application/octet-stream",
+          });
+        } catch (error) {
+          reject(error);
+        }
+      };
+      reader.onerror = () => reject(reader.error || new Error("Failed to read file"));
+      reader.readAsArrayBuffer(file);
+    });
+
+    Promise.all(selectedFiles.map(readFileAsAttachment))
+      .then((newItems) => {
+        setEditAttachments((prev) => [...prev, ...newItems].slice(0, 3));
+      })
+      .catch((err) => {
+        console.error("Failed to process file", err);
+        alert("파일 처리 중 오류가 발생했습니다.");
+      })
+      .finally(() => {
+        e.target.value = "";
+      });
   };
 
   const handleDownloadFile = async (fileUrl?: string, fileName?: string) => {
@@ -868,18 +910,22 @@ export default function App() {
                     placeholder="내용을 입력하세요..."
                     className="w-full h-64 p-4 rounded-xl border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] focus:border-transparent outline-none resize-none text-lg leading-relaxed"
                   />
-                  {editFileName && (
-                    <div className="mt-3 flex items-center justify-between bg-blue-50 px-4 py-2 rounded-lg border border-blue-100">
-                      <div className="flex items-center gap-2 text-sm text-blue-700 font-medium">
-                        <FileText size={16} />
-                        <span className="truncate max-w-[300px]">{editFileName}</span>
-                      </div>
-                      <button 
-                        onClick={() => { setEditFileName(""); setEditFileData(""); setEditFileMime("application/octet-stream"); }}
-                        className="text-blue-400 hover:text-blue-600"
-                      >
-                        <X size={16} />
-                      </button>
+                  {editAttachments.length > 0 && (
+                    <div className="mt-3 space-y-2">
+                      {editAttachments.map((attachment, idx) => (
+                        <div key={`${attachment.file_name}-${idx}`} className="flex items-center justify-between bg-blue-50 px-4 py-2 rounded-lg border border-blue-100">
+                          <div className="flex items-center gap-2 text-sm text-blue-700 font-medium min-w-0">
+                            <FileText size={16} />
+                            <span className="truncate max-w-[300px]">{attachment.file_name}</span>
+                          </div>
+                          <button
+                            onClick={() => setEditAttachments((prev) => prev.filter((_, i) => i !== idx))}
+                            className="text-blue-400 hover:text-blue-600"
+                          >
+                            <X size={16} />
+                          </button>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -892,13 +938,14 @@ export default function App() {
                   </button>
                   <label className="block cursor-pointer">
                     <input 
-                      type="file" 
+                      type="file"
+                      multiple
                       className="hidden" 
                       onChange={handleFileChange}
                     />
                     <div className="w-full h-full bg-white text-[#0f172a] px-6 py-3 rounded-xl font-bold border border-[#0f172a] hover:bg-slate-50 transition-colors flex items-center justify-center gap-2 text-center">
                       <Paperclip size={18} />
-                      첨부파일
+                      첨부파일 (최대 3개)
                     </div>
                   </label>
                   <button
@@ -1553,12 +1600,23 @@ export default function App() {
                 <h3 className="text-sm font-bold text-[#475569]">오늘의 첨부파일</h3>
               </div>
               <div className="space-y-2">
-                {schedules.filter(s => s.file_name).length === 0 ? (
+                {schedules.flatMap((s) => s.attachments || (s.file_name && s.file_data ? [{ file_name: s.file_name, file_data: s.file_data }] : [])).length === 0 ? (
                   <div className="p-4 bg-slate-50 border border-slate-100 rounded-xl text-center">
                     <p className="text-xs text-[#94a3b8]">첨부된 파일이 없습니다.</p>
                   </div>
                 ) : (
-                  schedules.filter(s => s.file_name).map((item, idx) => (
+                  schedules
+                    .flatMap((schedule) => {
+                      const attachments = schedule.attachments || (schedule.file_name && schedule.file_data
+                        ? [{ file_name: schedule.file_name, file_data: schedule.file_data }]
+                        : []);
+                      return attachments.map((attachment) => ({
+                        dept_name: schedule.dept_name,
+                        file_name: attachment.file_name,
+                        file_data: attachment.file_data,
+                      }));
+                    })
+                    .map((item, idx) => (
                     <motion.button
                       type="button"
                       initial={{ opacity: 0, x: -10 }}
@@ -1628,18 +1686,23 @@ export default function App() {
                         <div className="pl-2 text-[#334155] whitespace-pre-wrap leading-relaxed text-[16.2px]">
                           {item.content}
                         </div>
-                        {item.file_name && (
+                        {(item.attachments && item.attachments.length > 0) || (item.file_name && item.file_data) ? (
                           <div className="mt-3 pl-2">
-                            <button
-                              type="button"
-                              onClick={() => handleDownloadFile(item.file_data, item.file_name)}
-                              className="inline-flex items-center gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors"
-                            >
-                              <Download size={14} />
-                              {item.file_name}
-                            </button>
+                            <div className="flex flex-wrap gap-2">
+                              {(item.attachments || [{ file_name: item.file_name!, file_data: item.file_data! }]).map((attachment, idx) => (
+                                <button
+                                  key={`${attachment.file_name}-${idx}`}
+                                  type="button"
+                                  onClick={() => handleDownloadFile(attachment.file_data, attachment.file_name)}
+                                  className="inline-flex items-center gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors"
+                                >
+                                  <Download size={14} />
+                                  {attachment.file_name}
+                                </button>
+                              ))}
+                            </div>
                           </div>
-                        )}
+                        ) : null}
                       </motion.div>
                     ))}
                   </div>

@@ -16,6 +16,7 @@ let supabaseClient: ReturnType<typeof createClient<any>> | null = null;
 
 const getStorageBucket = () => process.env.SUPABASE_STORAGE_BUCKET || "attachments";
 const MAX_ATTACHMENT_BYTES = 1 * 1024 * 1024;
+const MAX_ATTACHMENTS_PER_SCHEDULE = 3;
 
 const getSupabase = () => {
   const supabaseUrl = process.env.SUPABASE_URL;
@@ -100,6 +101,65 @@ const sanitizeFileName = (name: string) => name.replace(/[^a-zA-Z0-9._-]/g, "_")
 const getPublicUrl = (filePath: string) => {
   const { data } = getSupabase().storage.from(getStorageBucket()).getPublicUrl(filePath);
   return data.publicUrl;
+};
+
+type StoredScheduleRow = {
+  file_name?: string | null;
+  file_path?: string | null;
+  file_data?: string | null;
+};
+
+type ScheduleAttachment = {
+  file_name: string;
+  file_data: string;
+  file_path: string | null;
+};
+
+const parseStoredStringArray = (value: unknown): string[] => {
+  if (typeof value !== "string") return [];
+  const trimmed = value.trim();
+  if (!trimmed) return [];
+
+  if (trimmed.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        return parsed
+          .map((item) => (typeof item === "string" ? item.trim() : ""))
+          .filter((item) => !!item);
+      }
+    } catch {
+      // Fallback to legacy single-string mode.
+    }
+  }
+
+  return [trimmed];
+};
+
+const serializeStoredStringArray = (items: string[]): string | null => {
+  if (items.length === 0) return null;
+  return items.length === 1 ? items[0] : JSON.stringify(items);
+};
+
+const getRowAttachments = (row?: StoredScheduleRow | null): ScheduleAttachment[] => {
+  if (!row) return [];
+
+  const names = parseStoredStringArray(row.file_name);
+  const paths = parseStoredStringArray(row.file_path);
+  const dataItems = parseStoredStringArray(row.file_data);
+  const maxLen = Math.max(names.length, paths.length, dataItems.length);
+
+  const attachments: ScheduleAttachment[] = [];
+  for (let i = 0; i < maxLen; i += 1) {
+    const fileName = names[i] || "";
+    const filePath = paths[i] || null;
+    const fallbackData = dataItems[i] || "";
+    const fileData = filePath ? getPublicUrl(filePath) : fallbackData;
+    if (!fileName || !fileData) continue;
+    attachments.push({ file_name: fileName, file_path: filePath, file_data: fileData });
+  }
+
+  return attachments.slice(0, MAX_ATTACHMENTS_PER_SCHEDULE);
 };
 
 const safeEqual = (a: string, b: string): boolean => {
@@ -205,9 +265,7 @@ const bulkDeleteAttachmentsByToday = async (today: string) => {
   }
 
   const rows = (rowsData || []) as Array<{ id: number; file_path: string | null }>;
-  const filePaths = rows
-    .map((row) => row.file_path)
-    .filter((path): path is string => !!path);
+  const filePaths = rows.flatMap((row) => parseStoredStringArray(row.file_path));
 
   if (filePaths.length > 0) {
     const { error: storageError } = await supabase.storage
@@ -402,17 +460,23 @@ app.get("/api/schedules/:date", asyncHandler(async (req, res) => {
     return res.status(500).json({ error: error.message });
   }
 
-  const mapped = (data || []).map((row) => ({
-    ...row,
-    file_data: row.file_path ? getPublicUrl(row.file_path) : row.file_data,
-  }));
+  const mapped = (data || []).map((row) => {
+    const attachments = getRowAttachments(row as StoredScheduleRow);
+    return {
+      ...row,
+      attachments,
+      file_name: attachments[0]?.file_name || null,
+      file_path: attachments[0]?.file_path || null,
+      file_data: attachments[0]?.file_data || null,
+    };
+  });
 
   res.json(mapped);
 }));
 
 app.post("/api/schedules", asyncHandler(async (req, res) => {
   const supabase = getSupabase();
-  const { date, dept_code, dept_name, content, file_name, file_data, file_mime } = req.body;
+  const { date, dept_code, dept_name, content, file_name, file_data, file_mime, attachments } = req.body;
 
   if (!date || !dept_code || !dept_name) {
     return res.status(400).json({ error: "Missing required fields" });
@@ -429,11 +493,93 @@ app.post("/api/schedules", asyncHandler(async (req, res) => {
     return res.status(500).json({ error: existingError.message });
   }
 
-  let nextFileName: string | null = existingRow?.file_name ?? null;
-  let nextFilePath: string | null = existingRow?.file_path ?? null;
-  let nextFileData: string | null = existingRow?.file_data ?? null;
+  const existingAttachments = getRowAttachments(existingRow as StoredScheduleRow);
+  let nextAttachments: ScheduleAttachment[] = existingAttachments;
 
-  if (typeof file_data === "string" && (file_data.startsWith("data:") || file_data.startsWith("base64:"))) {
+  if (Array.isArray(attachments)) {
+    if (attachments.length > MAX_ATTACHMENTS_PER_SCHEDULE) {
+      return res.status(400).json({ error: "부서별 첨부파일은 최대 3개까지 등록할 수 있습니다." });
+    }
+
+    const resolvedAttachments: ScheduleAttachment[] = [];
+
+    for (const inputAttachment of attachments) {
+      const incomingName = String(inputAttachment?.file_name || "").trim();
+      const incomingData = String(inputAttachment?.file_data || "").trim();
+      const incomingMime = String(inputAttachment?.file_mime || file_mime || "application/octet-stream");
+
+      if (!incomingName || !incomingData) {
+        return res.status(400).json({ error: "attachments must include file_name and file_data" });
+      }
+
+      if (incomingData.startsWith("data:") || incomingData.startsWith("base64:")) {
+        const parsed = incomingData.startsWith("base64:")
+          ? {
+              mimeType: incomingMime,
+              base64: incomingData.slice("base64:".length).replace(/\s+/g, ""),
+            }
+          : (parseDataUrl(incomingData) || (() => {
+              const commaIndex = incomingData.indexOf(",");
+              const rawPayload = commaIndex >= 0 ? incomingData.slice(commaIndex + 1) : incomingData;
+              const cleaned = rawPayload.replace(/\s+/g, "");
+              if (!cleaned) {
+                return null;
+              }
+
+              return {
+                mimeType: "application/octet-stream",
+                base64: cleaned,
+              };
+            })());
+
+        if (!parsed) {
+          return res.status(400).json({ error: "Invalid attachment file_data format" });
+        }
+
+        const safeFileName = sanitizeFileName(incomingName);
+        const ext = safeFileName.includes(".") ? safeFileName.split(".").pop() : "bin";
+        const filePath = `schedules/${date}/${dept_code}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+        const fileBuffer = Buffer.from(parsed.base64, "base64");
+
+        if (fileBuffer.length > MAX_ATTACHMENT_BYTES) {
+          return res.status(413).json({ error: "첨부파일은 각각 1MB 이하여야 합니다." });
+        }
+
+        const { error: uploadError } = await supabase.storage
+          .from(getStorageBucket())
+          .upload(filePath, fileBuffer, {
+            contentType: parsed.mimeType,
+            upsert: true,
+          });
+
+        if (uploadError) {
+          return res.status(500).json({ error: uploadError.message });
+        }
+
+        resolvedAttachments.push({
+          file_name: incomingName,
+          file_path: filePath,
+          file_data: getPublicUrl(filePath),
+        });
+      } else {
+        const matched = existingAttachments.find(
+          (attachment) => attachment.file_name === incomingName && attachment.file_data === incomingData,
+        ) || existingAttachments.find((attachment) => attachment.file_name === incomingName);
+
+        if (matched) {
+          resolvedAttachments.push(matched);
+        } else {
+          resolvedAttachments.push({
+            file_name: incomingName,
+            file_path: null,
+            file_data: incomingData,
+          });
+        }
+      }
+    }
+
+    nextAttachments = resolvedAttachments.slice(0, MAX_ATTACHMENTS_PER_SCHEDULE);
+  } else if (typeof file_data === "string" && (file_data.startsWith("data:") || file_data.startsWith("base64:"))) {
     if (!file_name) {
       return res.status(400).json({ error: "file_name is required when uploading file data" });
     }
@@ -487,23 +633,44 @@ app.post("/api/schedules", asyncHandler(async (req, res) => {
       return res.status(500).json({ error: uploadError.message });
     }
 
-    nextFilePath = filePath;
-    nextFileData = getPublicUrl(filePath);
-    nextFileName = file_name;
+    nextAttachments = [{
+      file_name,
+      file_path: filePath,
+      file_data: getPublicUrl(filePath),
+    }];
   } else if (!file_name || !file_data) {
-    nextFileName = null;
-    nextFileData = null;
-    nextFilePath = null;
+    nextAttachments = [];
   }
+
+  const removedPaths = existingAttachments
+    .map((attachment) => attachment.file_path)
+    .filter((path): path is string => !!path)
+    .filter((path) => !nextAttachments.some((attachment) => attachment.file_path === path));
+
+  if (removedPaths.length > 0) {
+    const { error: storageError } = await supabase.storage
+      .from(getStorageBucket())
+      .remove(removedPaths);
+
+    if (storageError) {
+      return res.status(500).json({ error: storageError.message });
+    }
+  }
+
+  const fileNames = nextAttachments.map((attachment) => attachment.file_name);
+  const filePaths = nextAttachments
+    .map((attachment) => attachment.file_path)
+    .filter((path): path is string => !!path);
+  const fileDataItems = nextAttachments.map((attachment) => attachment.file_data);
 
   const payload: any = {
     date,
     dept_code,
     dept_name,
     content: content || "",
-    file_name: nextFileName,
-    file_path: nextFilePath,
-    file_data: nextFileData,
+    file_name: serializeStoredStringArray(fileNames),
+    file_path: serializeStoredStringArray(filePaths),
+    file_data: serializeStoredStringArray(fileDataItems),
     updated_at: new Date().toISOString(),
   };
 
@@ -541,10 +708,11 @@ app.delete("/api/schedules", asyncHandler(async (req, res) => {
     return res.status(404).json({ error: "Schedule not found" });
   }
 
-  if (existingRow.file_path) {
+  const filePaths = parseStoredStringArray(existingRow.file_path);
+  if (filePaths.length > 0) {
     const { error: storageError } = await supabase.storage
       .from(getStorageBucket())
-      .remove([existingRow.file_path]);
+      .remove(filePaths);
 
     if (storageError) {
       return res.status(500).json({ error: storageError.message });
