@@ -589,7 +589,7 @@ export default function App() {
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFiles = Array.from(e.target.files || []);
+    const selectedFiles: File[] = Array.from(e.target.files || []);
     if (selectedFiles.length === 0) return;
 
     const currentCount = editAttachments.length;
@@ -669,6 +669,14 @@ export default function App() {
     }
   };
 
+  const handleOpenOgeumChat = () => {
+    window.open(
+      'https://gemini.google.com/gem/1Yq3bhVmgujlSAkjQL2379DUl0_ESeVjk?usp=sharing',
+      '_blank',
+      'noopener,noreferrer'
+    );
+  };
+
   const renderHeader = (title: string, onBack?: () => void) => (
     <header className="mb-8 flex flex-col md:flex-row items-center justify-between gap-4">
       <div className="flex items-center gap-4">
@@ -694,6 +702,13 @@ export default function App() {
       </div>
       <div className="flex flex-col sm:flex-row items-center gap-4 md:gap-6">
         <nav className="flex items-center gap-3 md:gap-6 text-xs md:text-sm font-bold text-[#64748b] whitespace-nowrap">
+          <button
+            onClick={handleOpenOgeumChat}
+            className="hover:text-[#0f172a] transition-colors whitespace-nowrap"
+          >
+            OGEUM-CHAT(구글 로그인)
+          </button>
+          <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
           <button onClick={() => setView('repair')} className={`hover:text-[#0f172a] transition-colors whitespace-nowrap ${view === 'repair' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>기자재 수리신청</button>
           <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
           <button onClick={() => setView('meal')} className={`hover:text-[#0f172a] transition-colors whitespace-nowrap ${view === 'meal' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>금주의 급식</button>
