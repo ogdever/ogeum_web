@@ -712,7 +712,7 @@ export default function App() {
             onClick={handleOpenOgeumChat}
             className="hover:text-[#0f172a] transition-colors whitespace-nowrap"
           >
-            OGEUM-CAHT(구글 로그인)
+            OGEUM-CHAT(구글 로그인)
           </button>
         </nav>
         <div className="bg-white px-4 py-2 rounded-xl shadow-sm border border-[#e2e8f0] flex items-center gap-2">
