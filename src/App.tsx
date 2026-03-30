@@ -677,6 +677,14 @@ export default function App() {
     );
   };
 
+  const handleOpenBroadcastForm = () => {
+    window.open(
+      'https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=fYEfyfTmqECSTtcrkCjceSAChx3sQ_lElpQNLY-_W15UQzBLSlMwOUtMV1ZBVVdWQlczRDJOMEFDUi4u',
+      '_blank',
+      'noopener,noreferrer'
+    );
+  };
+
   const renderHeader = (title: string, onBack?: () => void) => (
     <header className="mb-8 flex flex-col md:flex-row items-center justify-between gap-4">
       <div className="flex items-center gap-4">
@@ -703,6 +711,13 @@ export default function App() {
       <div className="flex flex-col sm:flex-row items-center gap-4 md:gap-6">
         <nav className="flex items-center gap-3 md:gap-6 text-xs md:text-sm font-bold text-[#64748b] whitespace-nowrap">
           <button onClick={() => setView('repair')} className={`hover:text-[#0f172a] transition-colors whitespace-nowrap ${view === 'repair' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>기자재 수리신청</button>
+          <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
+          <button
+            onClick={handleOpenBroadcastForm}
+            className="hover:text-[#0f172a] transition-colors whitespace-nowrap"
+          >
+            방송사용신청
+          </button>
           <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
           <button onClick={() => setView('meal')} className={`hover:text-[#0f172a] transition-colors whitespace-nowrap ${view === 'meal' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>금주의 급식</button>
           <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
