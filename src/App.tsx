@@ -28,7 +28,8 @@ import {
   Square,
   MapPin,
   User,
-  Wrench
+  Wrench,
+  MessageSquare
 } from 'lucide-react';
 
 interface ScheduleEntry {
@@ -57,6 +58,7 @@ interface RepairEntry {
   location: string;
   applicant: string;
   is_completed: boolean;
+  repairer_note?: string;
 }
 
 interface Department {
@@ -95,6 +97,10 @@ export default function App() {
   const [repairEditData, setRepairEditData] = useState<RepairEntry | null>(null);
   const [isSavingRepair, setIsSavingRepair] = useState(false);
   const [isDeletingRepair, setIsDeletingRepair] = useState(false);
+  const [isRepairerModalOpen, setIsRepairerModalOpen] = useState(false);
+  const [repairerTarget, setRepairerTarget] = useState<RepairEntry | null>(null);
+  const [repairerNoteInput, setRepairerNoteInput] = useState("");
+  const [isSavingRepairerNote, setIsSavingRepairerNote] = useState(false);
   const [meals, setMeals] = useState<any[]>([]);
   const [academicSchedules, setAcademicSchedules] = useState<any[]>([]);
   const [isLoadingMeals, setIsLoadingMeals] = useState(false);
@@ -234,6 +240,40 @@ export default function App() {
     }
   };
 
+  const handleOpenRepairerModal = (repair: RepairEntry) => {
+    setRepairerTarget(repair);
+    setRepairerNoteInput(repair.repairer_note || "");
+    setIsRepairerModalOpen(true);
+  };
+
+  const handleSaveRepairerNote = async () => {
+    if (!repairerTarget?.id) return;
+
+    setIsSavingRepairerNote(true);
+    try {
+      const res = await fetch(`/api/repairs/${repairerTarget.id}/repairer`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ repairer_note: repairerNoteInput })
+      });
+
+      if (res.ok) {
+        setIsRepairerModalOpen(false);
+        setRepairerTarget(null);
+        setRepairerNoteInput("");
+        fetchRepairs();
+      } else {
+        const body = await res.json().catch(() => ({}));
+        alert("저장 실패: " + (body.error || `HTTP ${res.status}`));
+      }
+    } catch (err) {
+      console.error("Failed to save repairer note", err);
+      alert("저장 중 오류가 발생했습니다. 네트워크 연결을 확인해 주세요.");
+    } finally {
+      setIsSavingRepairerNote(false);
+    }
+  };
+
   const handlePrintRepairs = () => {
     if (repairs.length === 0) {
       alert("출력할 수리신청 내역이 없습니다.");
@@ -351,6 +391,7 @@ export default function App() {
         장소: repair.location,
         신청자: repair.applicant,
         완료여부: repair.is_completed ? '완료' : '미완료',
+        수리자내용: repair.repairer_note || '',
       }));
 
       const worksheet = XLSX.utils.json_to_sheet(rows);
@@ -361,6 +402,7 @@ export default function App() {
         { wch: 18 },
         { wch: 14 },
         { wch: 12 },
+        { wch: 36 },
       ];
 
       const workbook = XLSX.utils.book_new();
@@ -946,12 +988,13 @@ export default function App() {
                 <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">신청자</th>
                 <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-center">완료여부</th>
                 <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">관리</th>
+                <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">수리자</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50">
               {repairs.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-6 py-12 text-center text-slate-400 italic">
+                  <td colSpan={7} className="px-6 py-12 text-center text-slate-400 italic">
                     신청된 수리 내역이 없습니다.
                   </td>
                 </tr>
@@ -981,6 +1024,15 @@ export default function App() {
                         <Edit3 size={18} />
                       </button>
                     </td>
+                    <td className="px-6 py-4 text-right">
+                      <button
+                        onClick={() => handleOpenRepairerModal(repair)}
+                        className={`p-2 rounded-lg transition-colors ${repair.repairer_note ? 'text-emerald-600 hover:bg-emerald-50' : 'text-slate-400 hover:bg-slate-100'}`}
+                        title={repair.repairer_note ? '수리자 내용 수정' : '수리자 내용 입력'}
+                      >
+                        <MessageSquare size={18} />
+                      </button>
+                    </td>
                   </tr>
                 ))
               )}
@@ -996,7 +1048,8 @@ export default function App() {
                 content: "",
                 location: "",
                 applicant: "",
-                is_completed: false
+                is_completed: false,
+                repairer_note: ""
               });
               setIsRepairModalOpen(true);
             }}
@@ -1300,6 +1353,75 @@ export default function App() {
                   </button>
                 </div>
               </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Repairer Note Modal */}
+      <AnimatePresence>
+        {isRepairerModalOpen && repairerTarget && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-white rounded-2xl shadow-2xl border border-[#e2e8f0] w-full max-w-lg overflow-hidden"
+            >
+              <div className="p-6 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
+                <div className="flex items-center gap-3">
+                  <div className="bg-emerald-50 p-2 rounded-xl text-emerald-600">
+                    <MessageSquare size={20} />
+                  </div>
+                  <h3 className="text-xl font-bold text-[#0f172a]">수리자 내용 입력</h3>
+                </div>
+                <button
+                  onClick={() => {
+                    setIsRepairerModalOpen(false);
+                    setRepairerTarget(null);
+                    setRepairerNoteInput("");
+                  }}
+                  className="text-[#94a3b8] hover:text-[#1e293b]"
+                >
+                  <X size={24} />
+                </button>
+              </div>
+
+              <div className="p-6 space-y-4">
+                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-sm text-slate-600">
+                  <div><span className="font-semibold">신청일:</span> {repairerTarget.date.replace(/-/g, '.')}</div>
+                  <div className="mt-1 truncate"><span className="font-semibold">내용:</span> {repairerTarget.content}</div>
+                </div>
+                <textarea
+                  value={repairerNoteInput}
+                  onChange={(e) => setRepairerNoteInput(e.target.value)}
+                  placeholder="수리자 내용을 입력하세요..."
+                  className="w-full h-36 px-4 py-3 rounded-xl border border-[#e2e8f0] focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none resize-none"
+                />
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsRepairerModalOpen(false);
+                      setRepairerTarget(null);
+                      setRepairerNoteInput("");
+                    }}
+                    className="flex-1 px-6 py-3 rounded-xl font-bold border border-[#e2e8f0] text-[#64748b] hover:bg-[#f8fafc] transition-colors"
+                  >
+                    취소
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveRepairerNote}
+                    disabled={isSavingRepairerNote}
+                    className={`flex-1 px-6 py-3 rounded-xl font-bold text-white transition-colors ${
+                      isSavingRepairerNote ? 'bg-emerald-400 cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-700'
+                    }`}
+                  >
+                    {isSavingRepairerNote ? '저장 중...' : '저장하기'}
+                  </button>
+                </div>
+              </div>
             </motion.div>
           </div>
         )}

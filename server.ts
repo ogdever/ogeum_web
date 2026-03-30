@@ -321,7 +321,7 @@ app.get("/api/repairs", asyncHandler(async (_req, res) => {
   const supabase = getSupabase();
   const { data, error } = await supabase
     .from("repairs")
-    .select("id, date, content, location, applicant, is_completed, created_at")
+    .select("id, date, content, location, applicant, is_completed, repairer_note, created_at")
     .order("date", { ascending: false })
     .order("id", { ascending: false });
 
@@ -339,7 +339,7 @@ app.get("/api/repairs", asyncHandler(async (_req, res) => {
 
 app.post("/api/repairs", asyncHandler(async (req, res) => {
   const supabase = getSupabase();
-  const { id, date, content, location, applicant } = req.body;
+  const { id, date, content, location, applicant, repairer_note } = req.body;
 
   if (!date || !content || !location || !applicant) {
     return res.status(400).json({ error: "Missing required fields" });
@@ -348,7 +348,13 @@ app.post("/api/repairs", asyncHandler(async (req, res) => {
   if (id) {
     const { error } = await supabase
       .from("repairs")
-      .update({ date, content, location, applicant } as any)
+      .update({
+        date,
+        content,
+        location,
+        applicant,
+        repairer_note: typeof repairer_note === "string" ? repairer_note : "",
+      } as any)
       .eq("id", id);
 
     if (error) {
@@ -364,6 +370,7 @@ app.post("/api/repairs", asyncHandler(async (req, res) => {
     location,
     applicant,
     is_completed: false,
+    repairer_note: typeof repairer_note === "string" ? repairer_note : "",
   } as any);
 
   if (error) {
@@ -381,6 +388,23 @@ app.patch("/api/repairs/:id/toggle", asyncHandler(async (req, res) => {
   const { error } = await supabase
     .from("repairs")
     .update({ is_completed: !!is_completed } as any)
+    .eq("id", id);
+
+  if (error) {
+    return res.status(500).json({ error: error.message });
+  }
+
+  res.json({ success: true });
+}));
+
+app.patch("/api/repairs/:id/repairer", asyncHandler(async (req, res) => {
+  const supabase = getSupabase();
+  const { id } = req.params;
+  const repairerNote = typeof req.body?.repairer_note === "string" ? req.body.repairer_note : "";
+
+  const { error } = await supabase
+    .from("repairs")
+    .update({ repairer_note: repairerNote } as any)
     .eq("id", id);
 
   if (error) {

@@ -446,7 +446,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 		if (pathname === "/api/repairs" && method === "GET") {
 			const { data, error } = await supabase
 				.from("repairs")
-				.select("id, date, content, location, applicant, is_completed, created_at")
+				.select("id, date, content, location, applicant, is_completed, repairer_note, created_at")
 				.order("date", { ascending: false })
 				.order("id", { ascending: false });
 
@@ -464,7 +464,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 
 		if (pathname === "/api/repairs" && method === "POST") {
 			const body = parseBody(req.body);
-			const { id, date, content, location, applicant } = body;
+			const { id, date, content, location, applicant, repairer_note } = body;
 
 			if (!date || !content || !location || !applicant) {
 				return json(res, 400, { error: "Missing required fields" });
@@ -473,7 +473,13 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 			if (id) {
 				const { error } = await supabase
 					.from("repairs")
-					.update({ date, content, location, applicant } as never)
+					.update({
+						date,
+						content,
+						location,
+						applicant,
+						repairer_note: typeof repairer_note === "string" ? repairer_note : "",
+					} as never)
 					.eq("id", id);
 
 				if (error) {
@@ -489,6 +495,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 				location,
 				applicant,
 				is_completed: false,
+				repairer_note: typeof repairer_note === "string" ? repairer_note : "",
 			} as never);
 
 			if (error) {
@@ -505,6 +512,22 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 				.from("repairs")
 				.update({ is_completed: !!body.is_completed } as never)
 				.eq("id", repairToggleMatch[1]);
+
+			if (error) {
+				return json(res, 500, { error: error.message });
+			}
+
+			return json(res, 200, { success: true });
+		}
+
+		const repairerUpdateMatch = pathname.match(/^\/api\/repairs\/([^/]+)\/repairer$/);
+		if (repairerUpdateMatch && method === "PATCH") {
+			const body = parseBody(req.body);
+			const repairerNote = typeof body.repairer_note === "string" ? body.repairer_note : "";
+			const { error } = await supabase
+				.from("repairs")
+				.update({ repairer_note: repairerNote } as never)
+				.eq("id", repairerUpdateMatch[1]);
 
 			if (error) {
 				return json(res, 500, { error: error.message });

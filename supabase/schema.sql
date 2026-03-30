@@ -24,9 +24,13 @@ create table if not exists public.repairs (
   content text not null,
   location text not null,
   applicant text not null,
+  repairer_note text not null default '',
   is_completed boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+alter table public.repairs
+  add column if not exists repairer_note text not null default '';
 
 -- Optional but recommended indexes
 create index if not exists idx_schedules_date on public.schedules (date);
