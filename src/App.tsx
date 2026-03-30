@@ -1373,7 +1373,7 @@ export default function App() {
                   <div className="bg-emerald-50 p-2 rounded-xl text-emerald-600">
                     <MessageSquare size={20} />
                   </div>
-                  <h3 className="text-xl font-bold text-[#0f172a]">수리자 내용 입력</h3>
+                  <h3 className="text-xl font-bold text-[#0f172a]">수리자 조치 내용 입력(수리자만 작성)</h3>
                 </div>
                 <button
                   onClick={() => {
