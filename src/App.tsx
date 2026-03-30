@@ -989,20 +989,6 @@ export default function App() {
         </div>
 
         <div className="p-6 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-center gap-3">
-          <button
-            onClick={handlePrintRepairs}
-            className="bg-white text-[#0f172a] px-6 py-3 rounded-xl font-bold border border-slate-300 hover:bg-slate-100 transition-all flex items-center gap-2"
-          >
-            <Printer size={18} />
-            출력하기
-          </button>
-          <button
-            onClick={handleExportRepairsToExcel}
-            className="bg-emerald-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-100 flex items-center gap-2"
-          >
-            <Download size={18} />
-            엑셀저장
-          </button>
           <button 
             onClick={() => {
               setRepairEditData({
@@ -1017,7 +1003,21 @@ export default function App() {
             className="bg-[#3b82f6] text-white px-8 py-3 rounded-xl font-bold hover:bg-[#2563eb] transition-all shadow-lg shadow-blue-100 flex items-center gap-2"
           >
             <Plus size={20} />
-            +기자재 수리신청하기
+            기자재 수리 신청하기
+          </button>
+          <button
+            onClick={handlePrintRepairs}
+            className="bg-white text-[#0f172a] px-6 py-3 rounded-xl font-bold border border-slate-300 hover:bg-slate-100 transition-all flex items-center gap-2"
+          >
+            <Printer size={18} />
+            출력하기
+          </button>
+          <button
+            onClick={handleExportRepairsToExcel}
+            className="bg-emerald-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-100 flex items-center gap-2"
+          >
+            <Download size={18} />
+            엑셀저장
           </button>
         </div>
       </div>
