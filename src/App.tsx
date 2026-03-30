@@ -22,6 +22,7 @@ import {
   Paperclip,
   FileText,
   Download,
+  Printer,
   School,
   CheckSquare,
   Square,
@@ -69,6 +70,14 @@ const formatDate = (date: Date) => {
   const d = String(date.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 };
+
+const escapeHtml = (value: string) =>
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 
 export default function App() {
   const [isEntryUnlocked, setIsEntryUnlocked] = useState(false);
@@ -222,6 +231,146 @@ export default function App() {
       alert("삭제 중 오류가 발생했습니다. 네트워크 연결을 확인해 주세요.");
     } finally {
       setIsDeletingRepair(false);
+    }
+  };
+
+  const handlePrintRepairs = () => {
+    if (repairs.length === 0) {
+      alert("출력할 수리신청 내역이 없습니다.");
+      return;
+    }
+
+    const printWindow = window.open('', '_blank', 'width=1024,height=768');
+    if (!printWindow) {
+      alert("팝업이 차단되어 인쇄 창을 열 수 없습니다. 팝업 허용 후 다시 시도해 주세요.");
+      return;
+    }
+
+    const rowsHtml = repairs
+      .map(
+        (repair) => `
+          <tr>
+            <td>${escapeHtml(repair.date.replace(/-/g, '.'))}</td>
+            <td>${escapeHtml(repair.content)}</td>
+            <td>${escapeHtml(repair.location)}</td>
+            <td>${escapeHtml(repair.applicant)}</td>
+            <td>${repair.is_completed ? '완료' : '미완료'}</td>
+          </tr>
+        `
+      )
+      .join('');
+
+    const printHtml = `
+      <!DOCTYPE html>
+      <html lang="ko">
+        <head>
+          <meta charset="UTF-8" />
+          <title>기자재 수리신청 출력</title>
+          <style>
+            body {
+              font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+              margin: 24px;
+              color: #0f172a;
+            }
+            h1 {
+              margin: 0 0 6px;
+              font-size: 20px;
+            }
+            p {
+              margin: 0 0 16px;
+              color: #475569;
+              font-size: 12px;
+            }
+            table {
+              width: 100%;
+              border-collapse: collapse;
+              table-layout: fixed;
+            }
+            th, td {
+              border: 1px solid #cbd5e1;
+              padding: 8px;
+              font-size: 12px;
+              vertical-align: top;
+              word-break: break-word;
+            }
+            th {
+              background: #f1f5f9;
+              text-align: left;
+            }
+            @media print {
+              body {
+                margin: 10mm;
+              }
+            }
+          </style>
+        </head>
+        <body>
+          <h1>기자재 수리신청 현황</h1>
+          <p>출력일: ${escapeHtml(formatDate(new Date()).replace(/-/g, '.'))}</p>
+          <table>
+            <thead>
+              <tr>
+                <th style="width: 14%;">날짜</th>
+                <th style="width: 40%;">내용</th>
+                <th style="width: 16%;">장소</th>
+                <th style="width: 16%;">신청자</th>
+                <th style="width: 14%;">완료여부</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rowsHtml}
+            </tbody>
+          </table>
+        </body>
+      </html>
+    `;
+
+    printWindow.document.open();
+    printWindow.document.write(printHtml);
+    printWindow.document.close();
+
+    printWindow.onload = () => {
+      printWindow.focus();
+      printWindow.print();
+      printWindow.onafterprint = () => printWindow.close();
+    };
+  };
+
+  const handleExportRepairsToExcel = async () => {
+    if (repairs.length === 0) {
+      alert("저장할 수리신청 내역이 없습니다.");
+      return;
+    }
+
+    try {
+      const XLSX = await import('xlsx');
+      const rows = repairs.map((repair, index) => ({
+        번호: index + 1,
+        날짜: repair.date.replace(/-/g, '.'),
+        내용: repair.content,
+        장소: repair.location,
+        신청자: repair.applicant,
+        완료여부: repair.is_completed ? '완료' : '미완료',
+      }));
+
+      const worksheet = XLSX.utils.json_to_sheet(rows);
+      worksheet['!cols'] = [
+        { wch: 8 },
+        { wch: 14 },
+        { wch: 60 },
+        { wch: 18 },
+        { wch: 14 },
+        { wch: 12 },
+      ];
+
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, '수리신청');
+
+      const fileDate = formatDate(new Date()).replace(/-/g, '');
+      XLSX.writeFile(workbook, `기자재_수리신청_${fileDate}.xlsx`);
+    } catch (err) {
+      console.error("Failed to export repairs to Excel", err);
+      alert("엑셀 저장 중 오류가 발생했습니다.");
     }
   };
 
@@ -839,7 +988,21 @@ export default function App() {
           </table>
         </div>
 
-        <div className="p-6 bg-slate-50 border-t border-slate-100 flex justify-center">
+        <div className="p-6 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-center gap-3">
+          <button
+            onClick={handlePrintRepairs}
+            className="bg-white text-[#0f172a] px-6 py-3 rounded-xl font-bold border border-slate-300 hover:bg-slate-100 transition-all flex items-center gap-2"
+          >
+            <Printer size={18} />
+            출력하기
+          </button>
+          <button
+            onClick={handleExportRepairsToExcel}
+            className="bg-emerald-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-100 flex items-center gap-2"
+          >
+            <Download size={18} />
+            엑셀저장
+          </button>
           <button 
             onClick={() => {
               setRepairEditData({
@@ -854,7 +1017,7 @@ export default function App() {
             className="bg-[#3b82f6] text-white px-8 py-3 rounded-xl font-bold hover:bg-[#2563eb] transition-all shadow-lg shadow-blue-100 flex items-center gap-2"
           >
             <Plus size={20} />
-            기자재 수리신청하기
+            +기자재 수리신청하기
           </button>
         </div>
       </div>
