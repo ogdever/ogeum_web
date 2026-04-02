@@ -877,7 +877,7 @@ export default function App() {
   };
 
   const renderHeader = (title: string, onBack?: () => void) => (
-    <header className="mb-8 flex flex-col md:flex-row items-center justify-between gap-4">
+    <header className="sticky top-0 z-50 mb-8 flex flex-col md:flex-row items-center justify-between gap-4 bg-[#f8fafc]/95 backdrop-blur-sm py-3 border-b border-[#e2e8f0]">
       <div className="flex items-center gap-4">
         {onBack && (
           <button 
