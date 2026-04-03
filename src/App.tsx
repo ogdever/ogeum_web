@@ -121,6 +121,12 @@ export default function App() {
   const [entryPassword, setEntryPassword] = useState("");
   const [isSavingEntryPassword, setIsSavingEntryPassword] = useState(false);
   const [isBulkDeletingAttachments, setIsBulkDeletingAttachments] = useState(false);
+  const [isSchedulePrintModalOpen, setIsSchedulePrintModalOpen] = useState(false);
+  const [printStartDate, setPrintStartDate] = useState(formatDate(new Date(new Date().getFullYear(), new Date().getMonth(), 1)));
+  const [printEndDate, setPrintEndDate] = useState(formatDate(new Date()));
+  const [printSchedules, setPrintSchedules] = useState<ScheduleEntry[]>([]);
+  const [hasLoadedPrintSchedules, setHasLoadedPrintSchedules] = useState(false);
+  const [isLoadingPrintSchedules, setIsLoadingPrintSchedules] = useState(false);
 
   const fetchDepartments = async (token?: string) => {
     try {
@@ -414,6 +420,172 @@ export default function App() {
       console.error("Failed to export repairs to Excel", err);
       alert("엑셀 저장 중 오류가 발생했습니다.");
     }
+  };
+
+  const handleOpenSchedulePrintModal = () => {
+    const today = new Date();
+    setPrintStartDate(formatDate(new Date(today.getFullYear(), today.getMonth(), 1)));
+    setPrintEndDate(formatDate(today));
+    setPrintSchedules([]);
+    setHasLoadedPrintSchedules(false);
+    setIsSchedulePrintModalOpen(true);
+  };
+
+  const handleFetchSchedulesForPrint = async () => {
+    if (!printStartDate || !printEndDate) {
+      alert("시작일과 종료일을 모두 선택해 주세요.");
+      return;
+    }
+
+    if (printStartDate > printEndDate) {
+      alert("시작일은 종료일보다 늦을 수 없습니다.");
+      return;
+    }
+
+    setIsLoadingPrintSchedules(true);
+    try {
+      const query = new URLSearchParams({
+        start: printStartDate,
+        end: printEndDate,
+      });
+      const res = await fetch(`/api/schedules?${query.toString()}`);
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        alert("조회 실패: " + (body.error || `HTTP ${res.status}`));
+        return;
+      }
+
+      const data = await res.json();
+      setPrintSchedules(Array.isArray(data) ? data : []);
+      setHasLoadedPrintSchedules(true);
+    } catch (err) {
+      console.error("Failed to fetch schedules for print", err);
+      alert("출력용 데이터를 불러오는 중 오류가 발생했습니다.");
+    } finally {
+      setIsLoadingPrintSchedules(false);
+    }
+  };
+
+  const handlePrintSchedulesByRange = () => {
+    if (printSchedules.length === 0) {
+      alert("출력할 알림장 데이터가 없습니다. 먼저 기간 조회를 실행해 주세요.");
+      return;
+    }
+
+    const printWindow = window.open('', '_blank', 'width=1024,height=768');
+    if (!printWindow) {
+      alert("팝업이 차단되어 인쇄 창을 열 수 없습니다. 팝업 허용 후 다시 시도해 주세요.");
+      return;
+    }
+
+    const groupedByDate = printSchedules.reduce<Record<string, ScheduleEntry[]>>((acc, row) => {
+      if (!acc[row.date]) acc[row.date] = [];
+      acc[row.date].push(row);
+      return acc;
+    }, {});
+
+    const sectionHtml = Object.keys(groupedByDate)
+      .sort((a, b) => a.localeCompare(b))
+      .map((date) => {
+        const rowsHtml = groupedByDate[date]
+          .map((entry) => `
+            <tr>
+              <td>${escapeHtml(entry.dept_name)}</td>
+              <td>${escapeHtml(entry.content || '').replace(/\n/g, '<br/>')}</td>
+            </tr>
+          `)
+          .join('');
+
+        return `
+          <section class="print-section">
+            <h2>${escapeHtml(date.replace(/-/g, '.'))}</h2>
+            <table>
+              <thead>
+                <tr>
+                  <th style="width: 22%;">부서명</th>
+                  <th>알림장 내용</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rowsHtml}
+              </tbody>
+            </table>
+          </section>
+        `;
+      })
+      .join('');
+
+    const printHtml = `
+      <!DOCTYPE html>
+      <html lang="ko">
+        <head>
+          <meta charset="UTF-8" />
+          <title>알림장 출력</title>
+          <style>
+            body {
+              font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+              margin: 24px;
+              color: #0f172a;
+              line-height: 1.45;
+            }
+            h1 {
+              margin: 0 0 8px;
+              font-size: 22px;
+            }
+            .meta {
+              margin: 0;
+              font-size: 12px;
+              color: #475569;
+            }
+            .print-section {
+              margin-top: 18px;
+              break-inside: avoid;
+            }
+            h2 {
+              margin: 0 0 8px;
+              font-size: 15px;
+            }
+            table {
+              width: 100%;
+              border-collapse: collapse;
+              table-layout: fixed;
+            }
+            th, td {
+              border: 1px solid #cbd5e1;
+              padding: 8px;
+              vertical-align: top;
+              font-size: 12px;
+              word-break: break-word;
+            }
+            th {
+              background: #f1f5f9;
+              text-align: left;
+            }
+            @media print {
+              body {
+                margin: 10mm;
+              }
+            }
+          </style>
+        </head>
+        <body>
+          <h1>알림장 출력물</h1>
+          <p class="meta">기간: ${escapeHtml(printStartDate.replace(/-/g, '.'))} ~ ${escapeHtml(printEndDate.replace(/-/g, '.'))}</p>
+          <p class="meta">출력일: ${escapeHtml(formatDate(new Date()).replace(/-/g, '.'))}</p>
+          ${sectionHtml}
+        </body>
+      </html>
+    `;
+
+    printWindow.document.open();
+    printWindow.document.write(printHtml);
+    printWindow.document.close();
+
+    printWindow.onload = () => {
+      printWindow.focus();
+      printWindow.print();
+      printWindow.onafterprint = () => printWindow.close();
+    };
   };
 
   const daysInMonth = (year: number, month: number) => new Date(year, month + 1, 0).getDate();
@@ -1358,6 +1530,113 @@ export default function App() {
         )}
       </AnimatePresence>
 
+      {/* Schedule Print Modal */}
+      <AnimatePresence>
+        {isSchedulePrintModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-white rounded-2xl shadow-2xl border border-[#e2e8f0] w-full max-w-3xl overflow-hidden"
+            >
+              <div className="p-6 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
+                <div className="flex items-center gap-3">
+                  <div className="bg-slate-100 p-2 rounded-xl text-[#0f172a]">
+                    <Printer size={20} />
+                  </div>
+                  <div>
+                    <h3 className="text-xl font-bold text-[#0f172a]">알림장 출력</h3>
+                    <p className="text-sm text-[#64748b]">기간을 선택해 출력할 알림장 내용을 조회하세요.</p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setIsSchedulePrintModalOpen(false)}
+                  className="text-[#94a3b8] hover:text-[#1e293b]"
+                >
+                  <X size={24} />
+                </button>
+              </div>
+
+              <div className="p-6 space-y-5">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium text-[#475569] mb-2">시작일</label>
+                    <input
+                      type="date"
+                      value={printStartDate}
+                      onChange={(e) => setPrintStartDate(e.target.value)}
+                      className="w-full px-4 py-3 rounded-xl border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-[#475569] mb-2">종료일</label>
+                    <input
+                      type="date"
+                      value={printEndDate}
+                      onChange={(e) => setPrintEndDate(e.target.value)}
+                      className="w-full px-4 py-3 rounded-xl border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    onClick={handleFetchSchedulesForPrint}
+                    disabled={isLoadingPrintSchedules}
+                    className={`px-5 py-3 rounded-xl font-bold text-white transition-colors ${
+                      isLoadingPrintSchedules ? 'bg-blue-400 cursor-not-allowed' : 'bg-[#3b82f6] hover:bg-[#2563eb]'
+                    }`}
+                  >
+                    {isLoadingPrintSchedules ? '조회 중...' : '기간 조회'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePrintSchedulesByRange}
+                    disabled={printSchedules.length === 0}
+                    className={`px-5 py-3 rounded-xl font-bold transition-colors flex items-center gap-2 ${
+                      printSchedules.length === 0
+                        ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                        : 'bg-[#0f172a] text-white hover:bg-[#1e293b]'
+                    }`}
+                  >
+                    <Printer size={16} />
+                    출력하기
+                  </button>
+                </div>
+
+                <div className="max-h-[380px] overflow-auto rounded-xl border border-[#e2e8f0] bg-slate-50/70">
+                  {isLoadingPrintSchedules ? (
+                    <div className="p-8 text-center text-[#64748b] text-sm">조회 중입니다...</div>
+                  ) : printSchedules.length === 0 ? (
+                    <div className="p-8 text-center text-[#94a3b8] text-sm">
+                      {hasLoadedPrintSchedules ? '선택한 기간에 등록된 알림장이 없습니다.' : '기간을 선택하고 조회를 눌러 주세요.'}
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-[#e2e8f0]">
+                      {printSchedules.map((item, idx) => (
+                        <div key={`${item.date}-${item.dept_code}-${idx}`} className="p-4 bg-white">
+                          <div className="flex flex-wrap items-center gap-2 mb-2">
+                            <span className="text-xs font-bold text-[#3b82f6] bg-blue-50 px-2 py-1 rounded">
+                              {item.date.replace(/-/g, '.')}
+                            </span>
+                            <span className="text-xs font-bold text-[#0f172a] bg-slate-100 px-2 py-1 rounded">
+                              {item.dept_name}
+                            </span>
+                          </div>
+                          <p className="text-sm text-[#334155] whitespace-pre-wrap">{item.content || '-'}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
       {/* Repairer Note Modal */}
       <AnimatePresence>
         {isRepairerModalOpen && repairerTarget && (
@@ -1901,13 +2180,22 @@ export default function App() {
               </div>
             </div>
 
-            <button 
-              onClick={handleOpenPasswordModal}
-              className="w-full mt-4 bg-[#0f172a] text-white py-3 rounded-xl font-bold hover:bg-[#1e293b] transition-all shadow-lg shadow-slate-200 flex items-center justify-center gap-2 group"
-            >
-              <Edit3 size={18} className="group-hover:scale-110 transition-transform" />
-              입력 / 수정
-            </button>
+            <div className="mt-4 grid grid-cols-3 gap-3">
+              <button
+                onClick={handleOpenPasswordModal}
+                className="col-span-2 bg-[#0f172a] text-white py-3 rounded-xl font-bold hover:bg-[#1e293b] transition-all shadow-lg shadow-slate-200 flex items-center justify-center gap-2 group"
+              >
+                <Edit3 size={18} className="group-hover:scale-110 transition-transform" />
+                입력 / 수정
+              </button>
+              <button
+                onClick={handleOpenSchedulePrintModal}
+                className="col-span-1 bg-white text-[#0f172a] py-3 rounded-xl font-bold border border-[#cbd5e1] hover:bg-slate-50 transition-all flex items-center justify-center gap-2"
+              >
+                <Printer size={16} />
+                알림장 출력
+              </button>
+            </div>
 
             <div className="mt-6">
               <div className="flex items-center gap-2 mb-3 px-1">

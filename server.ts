@@ -471,6 +471,51 @@ app.post("/api/attachments/bulk-delete", asyncHandler(async (req, res) => {
   res.json({ success: true, ...result });
 }));
 
+app.get("/api/schedules", asyncHandler(async (req, res) => {
+  const supabase = getSupabase();
+  const start = String(req.query.start || "").trim();
+  const end = String(req.query.end || "").trim();
+
+  if (!start || !end) {
+    return res.status(400).json({ error: "start and end query params are required (YYYY-MM-DD)" });
+  }
+
+  const startDate = parseDateOnly(start);
+  const endDate = parseDateOnly(end);
+  if (!startDate || !endDate) {
+    return res.status(400).json({ error: "Invalid date format. Use YYYY-MM-DD" });
+  }
+
+  if (start > end) {
+    return res.status(400).json({ error: "start date must be less than or equal to end date" });
+  }
+
+  const { data, error } = await supabase
+    .from("schedules")
+    .select("id, date, dept_code, dept_name, content, file_name, file_path, file_data, updated_at")
+    .gte("date", start)
+    .lte("date", end)
+    .order("date", { ascending: true })
+    .order("dept_code", { ascending: true });
+
+  if (error) {
+    return res.status(500).json({ error: error.message });
+  }
+
+  const mapped = (data || []).map((row) => {
+    const attachments = getRowAttachments(row as StoredScheduleRow);
+    return {
+      ...row,
+      attachments,
+      file_name: attachments[0]?.file_name || null,
+      file_path: attachments[0]?.file_path || null,
+      file_data: attachments[0]?.file_data || null,
+    };
+  });
+
+  res.json(mapped);
+}));
+
 app.get("/api/schedules/:date", asyncHandler(async (req, res) => {
   const supabase = getSupabase();
   const { date } = req.params;

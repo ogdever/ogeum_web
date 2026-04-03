@@ -573,6 +573,50 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 			return json(res, 200, mapped);
 		}
 
+		if (pathname === "/api/schedules" && method === "GET") {
+			const start = String(url.searchParams.get("start") || "").trim();
+			const end = String(url.searchParams.get("end") || "").trim();
+
+			if (!start || !end) {
+				return json(res, 400, { error: "start and end query params are required (YYYY-MM-DD)" });
+			}
+
+			const startDate = parseDateOnly(start);
+			const endDate = parseDateOnly(end);
+			if (!startDate || !endDate) {
+				return json(res, 400, { error: "Invalid date format. Use YYYY-MM-DD" });
+			}
+
+			if (start > end) {
+				return json(res, 400, { error: "start date must be less than or equal to end date" });
+			}
+
+			const { data, error } = await supabase
+				.from("schedules")
+				.select("id, date, dept_code, dept_name, content, file_name, file_path, file_data, updated_at")
+				.gte("date", start)
+				.lte("date", end)
+				.order("date", { ascending: true })
+				.order("dept_code", { ascending: true });
+
+			if (error) {
+				return json(res, 500, { error: error.message });
+			}
+
+			const mapped = (data || []).map((row: any) => {
+				const attachments = getRowAttachments(row as StoredScheduleRow);
+				return {
+					...row,
+					attachments,
+					file_name: attachments[0]?.file_name || null,
+					file_path: attachments[0]?.file_path || null,
+					file_data: attachments[0]?.file_data || null,
+				};
+			});
+
+			return json(res, 200, mapped);
+		}
+
 		if (pathname === "/api/schedules" && method === "POST") {
 			const body = parseBody(req.body);
 			const { date, dept_code, dept_name, content, file_name, file_data, file_mime, attachments } = body;
