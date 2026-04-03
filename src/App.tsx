@@ -490,8 +490,8 @@ export default function App() {
         const rowsHtml = groupedByDate[date]
           .map((entry) => `
             <tr>
-              <td>${escapeHtml(entry.dept_name)}</td>
-              <td>${escapeHtml(entry.content || '').replace(/\n/g, '<br/>')}</td>
+              <td class="dept-cell">${escapeHtml(entry.dept_name)}</td>
+              <td class="content-cell">${escapeHtml(entry.content || '').replace(/\n/g, '<br/>')}</td>
             </tr>
           `)
           .join('');
@@ -550,6 +550,14 @@ export default function App() {
               vertical-align: top;
               font-size: 12px;
               word-break: break-word;
+            }
+            .dept-cell {
+              width: 11%;
+              white-space: nowrap;
+              font-weight: 700;
+            }
+            .content-cell {
+              width: 89%;
             }
             th {
               background: #f1f5f9;
