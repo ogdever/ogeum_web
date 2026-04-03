@@ -330,7 +330,7 @@ export default function App() {
             table {
               width: 100%;
               border-collapse: collapse;
-              table-layout: fixed;
+              table-layout: auto;
             }
             th, td {
               border: 1px solid #cbd5e1;
@@ -552,12 +552,13 @@ export default function App() {
               word-break: break-word;
             }
             .dept-cell {
-              width: 11%;
+              width: 1%;
+              min-width: 128px;
               white-space: nowrap;
               font-weight: 700;
             }
             .content-cell {
-              width: 89%;
+              width: auto;
             }
             th {
               background: #f1f5f9;
