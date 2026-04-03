@@ -569,7 +569,7 @@ export default function App() {
           </style>
         </head>
         <body>
-          <h1>알림장 출력물</h1>
+          <h1>알림장 일정표</h1>
           <p class="meta">기간: ${escapeHtml(printStartDate.replace(/-/g, '.'))} ~ ${escapeHtml(printEndDate.replace(/-/g, '.'))}</p>
           <p class="meta">출력일: ${escapeHtml(formatDate(new Date()).replace(/-/g, '.'))}</p>
           ${sectionHtml}
