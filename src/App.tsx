@@ -522,21 +522,18 @@ export default function App() {
           <style>
             body {
               font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
-              table-layout: fixed;
+              margin: 24px;
               color: #0f172a;
-            .dept-col {
-              width: 132px;
-            }
               line-height: 1.45;
+            }
             h1 {
               margin: 0 0 8px;
               font-size: 22px;
             }
             .meta {
               margin: 0;
-              white-space: nowrap;
-              word-break: keep-all;
-              overflow: hidden;
+              font-size: 12px;
+              color: #475569;
             }
             .print-section {
               margin-top: 18px;
@@ -551,6 +548,9 @@ export default function App() {
               border-collapse: collapse;
               table-layout: fixed;
             }
+            .dept-col {
+              width: 132px;
+            }
             th, td {
               border: 1px solid #cbd5e1;
               padding: 8px;
@@ -559,9 +559,8 @@ export default function App() {
               word-break: break-word;
             }
             .dept-cell {
-              width: 1%;
-              min-width: 128px;
               white-space: nowrap;
+              word-break: keep-all;
               font-weight: 700;
             }
             .content-cell {
