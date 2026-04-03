@@ -862,7 +862,7 @@ export default function App() {
 
   const handleOpenOgeumChat = () => {
     window.open(
-      'https://gemini.google.com/gem/1Yq3bhVmgujlSAkjQL2379DUl0_ESeVjk?usp=sharing',
+      'https://gemini.google.com/gem/12AK32_78q_9ul5lWXi7WK7BVVRhdEkV3?usp=sharing',
       '_blank',
       'noopener,noreferrer'
     );
