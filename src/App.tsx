@@ -500,12 +500,6 @@ export default function App() {
           <section class="print-section">
             <h2>${escapeHtml(date.replace(/-/g, '.'))}</h2>
             <table>
-              <thead>
-                <tr>
-                  <th style="width: 22%;">부서명</th>
-                  <th>알림장 내용</th>
-                </tr>
-              </thead>
               <tbody>
                 ${rowsHtml}
               </tbody>
