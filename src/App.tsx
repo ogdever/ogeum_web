@@ -500,6 +500,10 @@ export default function App() {
           <section class="print-section">
             <h2>${escapeHtml(date.replace(/-/g, '.'))}</h2>
             <table>
+              <colgroup>
+                <col class="dept-col" />
+                <col />
+              </colgroup>
               <tbody>
                 ${rowsHtml}
               </tbody>
@@ -518,18 +522,21 @@ export default function App() {
           <style>
             body {
               font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
-              margin: 24px;
+              table-layout: fixed;
               color: #0f172a;
-              line-height: 1.45;
+            .dept-col {
+              width: 132px;
             }
+              line-height: 1.45;
             h1 {
               margin: 0 0 8px;
               font-size: 22px;
             }
             .meta {
               margin: 0;
-              font-size: 12px;
-              color: #475569;
+              white-space: nowrap;
+              word-break: keep-all;
+              overflow: hidden;
             }
             .print-section {
               margin-top: 18px;
