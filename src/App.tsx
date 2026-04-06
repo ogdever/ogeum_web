@@ -2360,9 +2360,6 @@ export default function App() {
                   <p className="text-sm text-[#94a3b8]">불러오는 중...</p>
                 ) : noticeSchedule?.content ? (
                   <>
-                    <p className="text-xs text-[#64748b] mb-3 font-semibold">
-                      기준일: {noticeSchedule.date.replace(/-/g, '.')}
-                    </p>
                     <div className="text-[14px] leading-relaxed text-[#334155] whitespace-pre-wrap break-words">
                       {noticeSchedule.content}
                     </div>
