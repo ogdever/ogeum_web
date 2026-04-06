@@ -81,6 +81,8 @@ const escapeHtml = (value: string) =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
+const STUDENT_COUNT_DEPT_CODE = '015';
+
 export default function App() {
   const [isEntryUnlocked, setIsEntryUnlocked] = useState(false);
   const [view, setView] = useState<'main' | 'admin' | 'repair' | 'meal' | 'academic'>('main');
@@ -153,7 +155,8 @@ export default function App() {
       const res = await fetch(`/api/schedules/${date}`);
       if (res.ok) {
         const data = await res.json();
-        setSchedules(data);
+        const rows = Array.isArray(data) ? data : [];
+        setSchedules(rows.filter((item: ScheduleEntry) => item.dept_code !== STUDENT_COUNT_DEPT_CODE));
       }
     } catch (err) {
       console.error("Failed to fetch schedules", err);
@@ -477,7 +480,8 @@ export default function App() {
       }
 
       const data = await res.json();
-      setPrintSchedules(Array.isArray(data) ? data : []);
+      const rows = Array.isArray(data) ? data : [];
+      setPrintSchedules(rows.filter((item: ScheduleEntry) => item.dept_code !== STUDENT_COUNT_DEPT_CODE));
       setHasLoadedPrintSchedules(true);
     } catch (err) {
       console.error("Failed to fetch schedules for print", err);
@@ -752,7 +756,7 @@ export default function App() {
       
       // Check if there's existing content for this dept on this date
       const existing = schedules.find(s => s.dept_code === password);
-      const targetSchedule = password === '015' ? (existing || noticeSchedule) : existing;
+      const targetSchedule = password === STUDENT_COUNT_DEPT_CODE ? (existing || noticeSchedule) : existing;
       setEditContent(targetSchedule ? targetSchedule.content : "");
       if (targetSchedule?.attachments && targetSchedule.attachments.length > 0) {
         setEditAttachments(targetSchedule.attachments.slice(0, 3));
