@@ -127,6 +127,8 @@ export default function App() {
   const [printSchedules, setPrintSchedules] = useState<ScheduleEntry[]>([]);
   const [hasLoadedPrintSchedules, setHasLoadedPrintSchedules] = useState(false);
   const [isLoadingPrintSchedules, setIsLoadingPrintSchedules] = useState(false);
+  const [noticeSchedule, setNoticeSchedule] = useState<ScheduleEntry | null>(null);
+  const [isLoadingNotice, setIsLoadingNotice] = useState(false);
 
   const fetchDepartments = async (token?: string) => {
     try {
@@ -161,6 +163,25 @@ export default function App() {
   useEffect(() => {
     fetchSchedules(formatDate(selectedDate));
   }, [selectedDate]);
+
+  const fetchNoticeSchedule = async () => {
+    setIsLoadingNotice(true);
+    try {
+      const res = await fetch('/api/schedules/notice');
+      if (res.ok) {
+        const data = await res.json();
+        setNoticeSchedule(data || null);
+      }
+    } catch (err) {
+      console.error("Failed to fetch notice schedule", err);
+    } finally {
+      setIsLoadingNotice(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchNoticeSchedule();
+  }, []);
 
   const fetchRepairs = async () => {
     try {
@@ -731,16 +752,17 @@ export default function App() {
       
       // Check if there's existing content for this dept on this date
       const existing = schedules.find(s => s.dept_code === password);
-      setEditContent(existing ? existing.content : "");
-      if (existing?.attachments && existing.attachments.length > 0) {
-        setEditAttachments(existing.attachments.slice(0, 3));
-      } else if (existing?.file_name && existing?.file_data) {
+      const targetSchedule = password === '015' ? (existing || noticeSchedule) : existing;
+      setEditContent(targetSchedule ? targetSchedule.content : "");
+      if (targetSchedule?.attachments && targetSchedule.attachments.length > 0) {
+        setEditAttachments(targetSchedule.attachments.slice(0, 3));
+      } else if (targetSchedule?.file_name && targetSchedule?.file_data) {
         setEditAttachments([
           {
-            file_name: existing.file_name,
-            file_data: existing.file_data,
+            file_name: targetSchedule.file_name,
+            file_data: targetSchedule.file_data,
             file_mime: "application/octet-stream",
-            file_path: existing.file_path,
+            file_path: targetSchedule.file_path,
           },
         ]);
       } else {
@@ -773,6 +795,7 @@ export default function App() {
 
       if (res.ok) {
         await fetchSchedules(formatDate(selectedDate));
+        await fetchNoticeSchedule();
         setIsEditorOpen(false);
         setActiveDept(null);
       } else {
@@ -806,6 +829,7 @@ export default function App() {
 
       if (res.ok) {
         await fetchSchedules(formatDate(selectedDate));
+        await fetchNoticeSchedule();
         setEditContent("");
         setEditAttachments([]);
         setIsEditorOpen(false);
@@ -2253,7 +2277,7 @@ export default function App() {
           </div>
 
           {/* Right: Schedule Display */}
-          <div className="lg:col-span-8">
+          <div className="lg:col-span-6">
             <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] min-h-[500px] flex flex-col">
               <div className="p-6 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
                 <div className="flex items-center gap-3">
@@ -2317,6 +2341,31 @@ export default function App() {
                       </motion.div>
                     ))}
                   </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-2">
+            <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] min-h-[500px] flex flex-col overflow-hidden">
+              <div className="p-4 border-b border-[#e2e8f0] bg-[#f8fafc]">
+                <h3 className="text-sm font-bold text-[#0f172a]">공지사항 (015)</h3>
+                <p className="text-[11px] text-[#64748b] mt-1">015로 마지막 입력된 내용이 고정 표시됩니다.</p>
+              </div>
+              <div className="flex-1 p-4 overflow-y-auto">
+                {isLoadingNotice ? (
+                  <p className="text-sm text-[#94a3b8]">불러오는 중...</p>
+                ) : noticeSchedule?.content ? (
+                  <>
+                    <p className="text-xs text-[#64748b] mb-3 font-semibold">
+                      기준일: {noticeSchedule.date.replace(/-/g, '.')}
+                    </p>
+                    <div className="text-[14px] leading-relaxed text-[#334155] whitespace-pre-wrap break-words">
+                      {noticeSchedule.content}
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-sm text-[#94a3b8]">등록된 공지사항이 없습니다.</p>
                 )}
               </div>
             </div>

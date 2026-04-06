@@ -548,7 +548,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 		}
 
 		const scheduleGetMatch = pathname.match(/^\/api\/schedules\/([^/]+)$/);
-		if (scheduleGetMatch && method === "GET") {
+		if (scheduleGetMatch && scheduleGetMatch[1] !== "notice" && method === "GET") {
 			const { data, error } = await supabase
 				.from("schedules")
 				.select("id, date, dept_code, dept_name, content, file_name, file_path, file_data, updated_at")
@@ -617,6 +617,34 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 			return json(res, 200, mapped);
 		}
 
+		if (pathname === "/api/schedules/notice" && method === "GET") {
+			const { data, error } = await supabase
+				.from("schedules")
+				.select("id, date, dept_code, dept_name, content, file_name, file_path, file_data, updated_at")
+				.eq("dept_code", "015")
+				.order("updated_at", { ascending: false })
+				.order("id", { ascending: false })
+				.limit(1)
+				.maybeSingle();
+
+			if (error) {
+				return json(res, 500, { error: error.message });
+			}
+
+			if (!data) {
+				return json(res, 200, null);
+			}
+
+			const attachments = getRowAttachments(data as StoredScheduleRow);
+			return json(res, 200, {
+				...data,
+				attachments,
+				file_name: attachments[0]?.file_name || null,
+				file_path: attachments[0]?.file_path || null,
+				file_data: attachments[0]?.file_data || null,
+			});
+		}
+
 		if (pathname === "/api/schedules" && method === "POST") {
 			const body = parseBody(req.body);
 			const { date, dept_code, dept_name, content, file_name, file_data, file_mime, attachments } = body;
@@ -624,6 +652,8 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 			if (!date || !dept_code || !dept_name) {
 				return json(res, 400, { error: "Missing required fields" });
 			}
+
+			const isNoticeDept = String(dept_code) === "015";
 
 			const { data: existingRow, error: existingError } = await supabase
 				.from("schedules")
@@ -816,6 +846,49 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 				file_data: serializeStoredStringArray(fileDataItems),
 				updated_at: new Date().toISOString(),
 			};
+
+			if (isNoticeDept) {
+				const { data: previousNoticeRows, error: previousNoticeError } = await supabase
+					.from("schedules")
+					.select("id, file_path")
+					.eq("dept_code", "015");
+
+				if (previousNoticeError) {
+					return json(res, 500, { error: previousNoticeError.message });
+				}
+
+				const previousNoticePaths = (previousNoticeRows || []).flatMap((row: any) =>
+					parseStoredStringArray(row.file_path)
+				);
+				if (previousNoticePaths.length > 0) {
+					const { error: previousStorageDeleteError } = await supabase.storage
+						.from(getStorageBucket())
+						.remove(previousNoticePaths);
+
+					if (previousStorageDeleteError) {
+						return json(res, 500, { error: previousStorageDeleteError.message });
+					}
+				}
+
+				const { error: deleteNoticeRowsError } = await supabase
+					.from("schedules")
+					.delete()
+					.eq("dept_code", "015");
+
+				if (deleteNoticeRowsError) {
+					return json(res, 500, { error: deleteNoticeRowsError.message });
+				}
+
+				const { error: insertNoticeError } = await supabase
+					.from("schedules")
+					.insert(payload as never);
+
+				if (insertNoticeError) {
+					return json(res, 500, { error: insertNoticeError.message });
+				}
+
+				return json(res, 200, { success: true });
+			}
 
 			const { error } = await supabase
 				.from("schedules")
