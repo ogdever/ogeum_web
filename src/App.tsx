@@ -2349,8 +2349,7 @@ export default function App() {
           <div className="lg:col-span-2">
             <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] min-h-[500px] flex flex-col overflow-hidden">
               <div className="p-4 border-b border-[#e2e8f0] bg-[#f8fafc]">
-                <h3 className="text-sm font-bold text-[#0f172a]">현재 학생수 (015)</h3>
-                <p className="text-[11px] text-[#64748b] mt-1">015로 마지막 입력된 학생수 정보가 고정 표시됩니다.</p>
+                <h3 className="text-sm font-bold text-[#0f172a]">현재 학생수</h3>
               </div>
               <div className="flex-1 p-4 overflow-y-auto">
                 {isLoadingNotice ? (
