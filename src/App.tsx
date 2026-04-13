@@ -118,6 +118,10 @@ export default function App() {
   const [isSavingDepts, setIsSavingDepts] = useState(false);
   const [isSavingSchedule, setIsSavingSchedule] = useState(false);
   const [isDeletingSchedule, setIsDeletingSchedule] = useState(false);
+  const [isRepeatRangeModalOpen, setIsRepeatRangeModalOpen] = useState(false);
+  const [isRepeatSaveEnabled, setIsRepeatSaveEnabled] = useState(false);
+  const [repeatStartDate, setRepeatStartDate] = useState(formatDate(new Date()));
+  const [repeatEndDate, setRepeatEndDate] = useState(formatDate(new Date()));
   const [error, setError] = useState("");
   const [adminToken, setAdminToken] = useState("");
   const [entryPassword, setEntryPassword] = useState("");
@@ -772,40 +776,108 @@ export default function App() {
       } else {
         setEditAttachments([]);
       }
+      setIsRepeatSaveEnabled(false);
+      setIsRepeatRangeModalOpen(false);
+      setRepeatStartDate(formatDate(selectedDate));
+      setRepeatEndDate(formatDate(selectedDate));
       setIsEditorOpen(true);
     } else {
       setError("올바른 암호를 입력해주세요.");
     }
   };
 
+  const parseInputDate = (value: string) => {
+    const [year, month, day] = value.split('-').map(Number);
+    if (!year || !month || !day) return null;
+    return new Date(year, month - 1, day);
+  };
+
+  const buildDateRange = (start: string, end: string) => {
+    const startDate = parseInputDate(start);
+    const endDate = parseInputDate(end);
+    if (!startDate || !endDate) return null;
+    if (startDate > endDate) return null;
+
+    const range: string[] = [];
+    const cursor = new Date(startDate);
+    while (cursor <= endDate) {
+      range.push(formatDate(cursor));
+      cursor.setDate(cursor.getDate() + 1);
+    }
+    return range;
+  };
+
+  const handleConfirmRepeatRange = () => {
+    if (!repeatStartDate || !repeatEndDate) {
+      alert("시작일과 종료일을 모두 선택해 주세요.");
+      return;
+    }
+
+    const dateRange = buildDateRange(repeatStartDate, repeatEndDate);
+    if (!dateRange) {
+      alert("시작일은 종료일보다 늦을 수 없습니다.");
+      return;
+    }
+
+    if (dateRange.length > 14) {
+      alert("반복일정은 최대 2주를 넘을수 없습니다.");
+      return;
+    }
+
+    setIsRepeatSaveEnabled(true);
+    setIsRepeatRangeModalOpen(false);
+  };
+
   const handleSave = async () => {
     if (!activeDept) return;
     setIsSavingSchedule(true);
 
-    const payload = {
-      date: formatDate(selectedDate),
-      dept_code: activeDept.code,
-      dept_name: activeDept.name,
-      content: editContent,
-      attachments: editAttachments.slice(0, 3),
-    };
+    const singleDate = formatDate(selectedDate);
+    const targetDates = isRepeatSaveEnabled
+      ? buildDateRange(repeatStartDate, repeatEndDate)
+      : [singleDate];
+
+    if (!targetDates) {
+      alert("시작일은 종료일보다 늦을 수 없습니다.");
+      setIsSavingSchedule(false);
+      return;
+    }
+
+    if (targetDates.length > 14) {
+      alert("반복일정은 최대 2주를 넘을수 없습니다.");
+      setIsSavingSchedule(false);
+      return;
+    }
 
     try {
-      const res = await fetch('/api/schedules', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
+      for (const date of targetDates) {
+        const payload = {
+          date,
+          dept_code: activeDept.code,
+          dept_name: activeDept.name,
+          content: editContent,
+          attachments: editAttachments.slice(0, 3),
+        };
 
-      if (res.ok) {
-        await fetchSchedules(formatDate(selectedDate));
-        await fetchNoticeSchedule();
-        setIsEditorOpen(false);
-        setActiveDept(null);
-      } else {
-        const body = await res.json().catch(() => ({}));
-        alert("저장 실패: " + (body.error || `HTTP ${res.status}`));
+        const res = await fetch('/api/schedules', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          alert(`${date} 저장 실패: ` + (body.error || `HTTP ${res.status}`));
+          return;
+        }
       }
+
+      await fetchSchedules(singleDate);
+      await fetchNoticeSchedule();
+      setIsEditorOpen(false);
+      setIsRepeatRangeModalOpen(false);
+      setIsRepeatSaveEnabled(false);
+      setActiveDept(null);
     } catch (err) {
       console.error("Failed to save schedule", err);
       alert("저장 중 오류가 발생했습니다. 네트워크 연결을 확인해 주세요.");
@@ -1349,9 +1421,39 @@ export default function App() {
                     <p className="text-sm text-[#64748b]">{formatDate(selectedDate)} - {activeDept.name}</p>
                   </div>
                 </div>
-                <button onClick={() => setIsEditorOpen(false)} className="text-[#94a3b8] hover:text-[#1e293b]">
-                  <X size={24} />
-                </button>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isRepeatSaveEnabled) {
+                        setIsRepeatSaveEnabled(false);
+                        setIsRepeatRangeModalOpen(false);
+                        setRepeatStartDate(formatDate(selectedDate));
+                        setRepeatEndDate(formatDate(selectedDate));
+                      } else {
+                        setRepeatStartDate(repeatStartDate || formatDate(selectedDate));
+                        setRepeatEndDate(repeatEndDate || formatDate(selectedDate));
+                        setIsRepeatRangeModalOpen(true);
+                      }
+                    }}
+                    className={`px-4 py-2 rounded-xl font-bold border transition-colors ${
+                      isRepeatSaveEnabled
+                        ? 'bg-yellow-300 text-[#0f172a] border-yellow-400 hover:bg-yellow-200'
+                        : 'bg-transparent text-[#0f172a] border-[#0f172a] hover:bg-slate-100'
+                    }`}
+                  >
+                    기간 반복입력
+                  </button>
+                  <button
+                    onClick={() => {
+                      setIsEditorOpen(false);
+                      setIsRepeatRangeModalOpen(false);
+                    }}
+                    className="text-[#94a3b8] hover:text-[#1e293b]"
+                  >
+                    <X size={24} />
+                  </button>
+                </div>
               </div>
               <div className="p-6 space-y-6">
                 <div>
@@ -1385,7 +1487,10 @@ export default function App() {
                 </div>
                 <div className="grid grid-cols-4 gap-3">
                   <button
-                    onClick={() => setIsEditorOpen(false)}
+                    onClick={() => {
+                      setIsEditorOpen(false);
+                      setIsRepeatRangeModalOpen(false);
+                    }}
                     className="w-full px-6 py-3 rounded-xl font-bold border border-[#e2e8f0] text-[#64748b] hover:bg-[#f8fafc] transition-colors"
                   >
                     취소
@@ -1425,6 +1530,70 @@ export default function App() {
                   >
                     <Save size={18} className={isSavingSchedule ? 'animate-bounce' : ''} />
                     {isSavingSchedule ? '저장 중...' : '저장하기'}
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Repeat Range Modal */}
+      <AnimatePresence>
+        {isRepeatRangeModalOpen && isEditorOpen && activeDept && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-white rounded-2xl shadow-2xl border border-[#e2e8f0] w-full max-w-md overflow-hidden"
+            >
+              <div className="p-6 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
+                <h3 className="text-lg font-bold text-[#0f172a]">기간 반복입력</h3>
+                <button
+                  onClick={() => setIsRepeatRangeModalOpen(false)}
+                  className="text-[#94a3b8] hover:text-[#1e293b]"
+                >
+                  <X size={22} />
+                </button>
+              </div>
+              <div className="p-6 space-y-4">
+                <p className="text-sm text-[#64748b]">
+                  시작일부터 종료일까지 같은 부서명으로 동일한 내용을 반복 저장합니다.
+                </p>
+                <div>
+                  <label className="block text-sm font-bold text-[#475569] mb-2">시작일</label>
+                  <input
+                    type="date"
+                    value={repeatStartDate}
+                    onChange={(e) => setRepeatStartDate(e.target.value)}
+                    className="w-full px-4 py-3 rounded-xl border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-bold text-[#475569] mb-2">종료일</label>
+                  <input
+                    type="date"
+                    value={repeatEndDate}
+                    onChange={(e) => setRepeatEndDate(e.target.value)}
+                    className="w-full px-4 py-3 rounded-xl border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] outline-none"
+                  />
+                </div>
+                <p className="text-xs text-[#64748b]">최대 2주(14일)까지 설정할 수 있습니다.</p>
+                <div className="flex gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsRepeatRangeModalOpen(false)}
+                    className="flex-1 px-4 py-3 rounded-xl font-bold border border-[#e2e8f0] text-[#64748b] hover:bg-[#f8fafc] transition-colors"
+                  >
+                    취소
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmRepeatRange}
+                    className="flex-1 px-4 py-3 rounded-xl font-bold bg-[#0f172a] text-white hover:bg-[#1e293b] transition-colors"
+                  >
+                    적용
                   </button>
                 </div>
               </div>
