@@ -1522,7 +1522,13 @@ export default function App() {
                         : 'bg-white text-[#0f172a] border-[#0f172a] hover:bg-slate-50'
                     }`}>
                       <Paperclip size={18} />
-                      {isRepeatSaveEnabled ? '반복입력 활성화: 첨부 불가' : '첨부파일 (최대 3개)'}
+                      {isRepeatSaveEnabled ? (
+                        <>
+                          반복입력시
+                          <br />
+                          첨부불가
+                        </>
+                      ) : '첨부파일 (최대 3개)'}
                     </div>
                   </label>
                   <button
