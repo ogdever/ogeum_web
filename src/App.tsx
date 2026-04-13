@@ -824,6 +824,11 @@ export default function App() {
       return;
     }
 
+    if (editAttachments.length > 0) {
+      setEditAttachments([]);
+      alert("기간 반복입력이 활성화되면 첨부파일을 등록할 수 없어 기존 첨부파일이 제거됩니다.");
+    }
+
     setIsRepeatSaveEnabled(true);
     setIsRepeatRangeModalOpen(false);
   };
@@ -850,13 +855,15 @@ export default function App() {
     }
 
     try {
+      const attachmentsForSave = isRepeatSaveEnabled ? [] : editAttachments.slice(0, 3);
+
       for (const date of targetDates) {
         const payload = {
           date,
           dept_code: activeDept.code,
           dept_name: activeDept.name,
           content: editContent,
-          attachments: editAttachments.slice(0, 3),
+          attachments: attachmentsForSave,
         };
 
         const res = await fetch('/api/schedules', {
@@ -1060,6 +1067,12 @@ export default function App() {
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isRepeatSaveEnabled) {
+      alert("기간 반복입력이 활성화된 상태에서는 첨부파일을 등록할 수 없습니다.");
+      e.target.value = "";
+      return;
+    }
+
     const selectedFiles: File[] = Array.from(e.target.files || []);
     if (selectedFiles.length === 0) return;
 
@@ -1499,12 +1512,17 @@ export default function App() {
                     <input 
                       type="file"
                       multiple
+                      disabled={isRepeatSaveEnabled}
                       className="hidden" 
                       onChange={handleFileChange}
                     />
-                    <div className="w-full h-full bg-white text-[#0f172a] px-6 py-3 rounded-xl font-bold border border-[#0f172a] hover:bg-slate-50 transition-colors flex items-center justify-center gap-2 text-center">
+                    <div className={`w-full h-full px-6 py-3 rounded-xl font-bold border transition-colors flex items-center justify-center gap-2 text-center ${
+                      isRepeatSaveEnabled
+                        ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                        : 'bg-white text-[#0f172a] border-[#0f172a] hover:bg-slate-50'
+                    }`}>
                       <Paperclip size={18} />
-                      첨부파일 (최대 3개)
+                      {isRepeatSaveEnabled ? '반복입력 활성화: 첨부 불가' : '첨부파일 (최대 3개)'}
                     </div>
                   </label>
                   <button
