@@ -9,6 +9,7 @@ import PasswordGuard from './PasswordGuard';
 import { RichTextEditor, RichContent, contentToHtml } from './richText';
 import BroadcastView from './BroadcastView';
 import TimetableView from './TimetableView';
+import LettersView from './LettersView';
 import { 
   ChevronLeft, 
   ChevronRight, 
@@ -93,7 +94,7 @@ const STUDENT_COUNT_DEPT_CODE = '015';
 
 export default function App() {
   const [isEntryUnlocked, setIsEntryUnlocked] = useState(false);
-  const [view, setView] = useState<'main' | 'admin' | 'repair' | 'broadcast' | 'timetable' | 'meal' | 'academic'>('main');
+  const [view, setView] = useState<'main' | 'admin' | 'repair' | 'broadcast' | 'timetable' | 'letters' | 'meal' | 'academic'>('main');
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
   const [adminId, setAdminId] = useState("");
   const [adminPw, setAdminPw] = useState("");
@@ -1216,6 +1217,8 @@ export default function App() {
           <button onClick={() => setView('academic')} className={`hover:text-[#0f172a] transition-colors whitespace-nowrap ${view === 'academic' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>학사력</button>
           <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
           <button onClick={() => setView('timetable')} className={`hover:text-[#0f172a] transition-colors whitespace-nowrap ${view === 'timetable' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>시간표 조회</button>
+          <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
+          <button onClick={() => setView('letters')} className={`hover:text-[#0f172a] transition-colors whitespace-nowrap ${view === 'letters' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>가정통신문 등록</button>
         </nav>
         <div className="bg-white px-4 py-2 rounded-xl shadow-sm border border-[#e2e8f0] flex items-center gap-2">
           <CalendarIcon size={18} className="text-[#3b82f6]" />
@@ -1980,13 +1983,13 @@ export default function App() {
     return <PasswordGuard onUnlock={() => setIsEntryUnlocked(true)} />;
   }
 
-  if (view === 'broadcast' || view === 'timetable') return (
+  if (view === 'broadcast' || view === 'timetable' || view === 'letters') return (
     <div className="min-h-screen overflow-x-clip bg-[#f8fafc] text-[#1e293b] font-sans p-4 md:p-8 flex flex-col">
       <div className="max-w-7xl mx-auto flex-1 w-full min-w-0">
         {renderHeader('OGEUM NEST', () => setView('main'))}
-        {view === 'broadcast'
-          ? <BroadcastView onClose={() => setView('main')} />
-          : <TimetableView onClose={() => setView('main')} />}
+        {view === 'broadcast' && <BroadcastView onClose={() => setView('main')} />}
+        {view === 'timetable' && <TimetableView onClose={() => setView('main')} />}
+        {view === 'letters' && <LettersView onClose={() => setView('main')} />}
       </div>
       <footer className="mt-12 py-8 border-t border-[#e2e8f0]">
         <div className="max-w-7xl mx-auto flex items-center justify-center gap-6 text-sm font-medium text-[#64748b]">

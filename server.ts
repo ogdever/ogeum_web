@@ -496,6 +496,87 @@ app.delete("/api/broadcasts/:id", asyncHandler(async (req, res) => {
   res.json({ success: true });
 }));
 
+// ── 가정통신문 ─────────────────────────────────────────────
+const LETTER_COLUMNS = "id, school_year, letter_no, issue_date, title, has_survey, publisher, created_at";
+
+const normalizeLetterInput = (body: any): { data?: Record<string, any>; error?: string } => {
+  const issue_date = String(body?.issue_date ?? "").trim().slice(0, 10);
+  const title = String(body?.title ?? "").trim().slice(0, 300);
+  const publisher = String(body?.publisher ?? "").trim().slice(0, 50);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(issue_date)) return { error: "발행일을 선택해 주세요." };
+  if (!title) return { error: "제목을 입력해 주세요." };
+  if (typeof body?.has_survey !== "boolean") return { error: "설문 유/무를 선택해 주세요." };
+  if (!publisher) return { error: "발행인을 입력해 주세요." };
+  // 학년도 = 발행일의 연도
+  return { data: { issue_date, title, publisher, has_survey: body.has_survey, school_year: Number(issue_date.slice(0, 4)) } };
+};
+
+/** 해당 학년도의 다음 번호 (마지막 번호 + 1) */
+const getNextLetterNo = async (supabase: any, year: number): Promise<number> => {
+  const { data, error } = await supabase
+    .from("home_letters")
+    .select("letter_no")
+    .eq("school_year", year)
+    .order("letter_no", { ascending: false })
+    .limit(1);
+  if (error) throw error;
+  return Number(data?.[0]?.letter_no || 0) + 1;
+};
+
+/** 등록/수정. 번호는 서버에서 부여 (동시 등록 시 중복되면 다시 시도) */
+const saveLetter = async (supabase: any, body: any): Promise<{ status: number; body: any }> => {
+  const { data, error: validationError } = normalizeLetterInput(body);
+  if (!data) return { status: 400, body: { error: validationError } };
+
+  const id = Number(body?.id);
+  let keepNumber = false;
+  if (Number.isInteger(id) && id > 0) {
+    const { data: existing, error } = await supabase.from("home_letters").select("school_year").eq("id", id).maybeSingle();
+    if (error) return { status: 500, body: { error: error.message } };
+    if (!existing) return { status: 404, body: { error: "해당 가정통신문을 찾을 수 없습니다." } };
+    keepNumber = Number(existing.school_year) === data.school_year; // 같은 학년도면 번호 유지
+    if (keepNumber) {
+      const { error: updateError } = await supabase.from("home_letters").update(data).eq("id", id);
+      if (updateError) return { status: 500, body: { error: updateError.message } };
+      return { status: 200, body: { success: true } };
+    }
+  }
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const letter_no = await getNextLetterNo(supabase, data.school_year);
+    const payload = { ...data, letter_no };
+    const { error } = Number.isInteger(id) && id > 0
+      ? await supabase.from("home_letters").update(payload).eq("id", id)
+      : await supabase.from("home_letters").insert(payload);
+    if (!error) return { status: 200, body: { success: true, letter_no } };
+    if (error.code !== "23505") return { status: 500, body: { error: error.message } }; // 23505 = 번호 중복
+  }
+  return { status: 409, body: { error: "번호 부여 중 충돌이 발생했습니다. 다시 시도해 주세요." } };
+};
+
+app.get("/api/letters", asyncHandler(async (_req, res) => {
+  const { data, error } = await getSupabase()
+    .from("home_letters")
+    .select(LETTER_COLUMNS)
+    .order("school_year", { ascending: false })
+    .order("letter_no", { ascending: true });
+  if (error) return res.status(500).json({ error: error.message });
+  res.json(data || []);
+}));
+
+app.post("/api/letters", asyncHandler(async (req, res) => {
+  const result = await saveLetter(getSupabase(), req.body);
+  res.status(result.status).json(result.body);
+}));
+
+app.delete("/api/letters/:id", asyncHandler(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
+  const { error } = await getSupabase().from("home_letters").delete().eq("id", id);
+  if (error) return res.status(500).json({ error: error.message });
+  res.json({ success: true });
+}));
+
 app.post("/api/departments", asyncHandler(async (req, res) => {
   if (!(await isAdminRequest(req))) {
     return res.status(403).json({ error: "Unauthorized" });
