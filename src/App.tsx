@@ -2360,9 +2360,10 @@ export default function App() {
       <div className="max-w-7xl mx-auto flex-1 w-full">
         {renderHeader('OGEUM NEST')}
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        {/* 비율: 캘린더 8 : 일정 22 : INFO 6 (기존 4:6:2 에서 캘린더를 2/3로 축소, 줄어든 만큼 일정 패널 확장) */}
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,8fr)_minmax(0,22fr)_minmax(0,6fr)] gap-8">
           {/* Left: Calendar */}
-          <div className="lg:col-span-4">
+          <div>
             <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] overflow-hidden">
               <div className="p-4 border-bottom border-[#e2e8f0] flex items-center justify-between bg-[#f1f5f9]">
                 <h2 className="text-base font-semibold text-[#334155]">
@@ -2411,17 +2412,17 @@ export default function App() {
               </div>
             </div>
 
-            <div className="mt-4 grid grid-cols-3 gap-3">
+            <div className="mt-4 grid grid-cols-2 gap-2">
               <button
                 onClick={handleOpenPasswordModal}
-                className="col-span-2 bg-[#0f172a] text-white py-3 rounded-xl font-bold hover:bg-[#1e293b] transition-all shadow-lg shadow-slate-200 flex items-center justify-center gap-2 group"
+                className="bg-[#0f172a] text-white py-3 rounded-xl text-sm font-bold whitespace-nowrap hover:bg-[#1e293b] transition-all shadow-lg shadow-slate-200 flex items-center justify-center gap-1.5 group"
               >
-                <Edit3 size={18} className="group-hover:scale-110 transition-transform" />
+                <Edit3 size={16} className="group-hover:scale-110 transition-transform" />
                 입력 / 수정
               </button>
               <button
                 onClick={handleOpenSchedulePrintModal}
-                className="col-span-1 bg-white text-[#0f172a] py-3 rounded-xl font-bold border border-[#cbd5e1] hover:bg-slate-50 transition-all flex items-center justify-center gap-2"
+                className="bg-white text-[#0f172a] py-3 rounded-xl text-sm font-bold whitespace-nowrap border border-[#cbd5e1] hover:bg-slate-50 transition-all flex items-center justify-center gap-1.5"
               >
                 <Printer size={16} />
                 알림장 출력
@@ -2476,7 +2477,7 @@ export default function App() {
           </div>
 
           {/* Right: Schedule Display */}
-          <div className="lg:col-span-6">
+          <div>
             <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] min-h-[500px] flex flex-col">
               <div className="p-6 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
                 <div className="flex items-center gap-3">
@@ -2545,7 +2546,7 @@ export default function App() {
             </div>
           </div>
 
-          <div className="lg:col-span-2">
+          <div>
             <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] min-h-[500px] flex flex-col overflow-hidden">
               <div className="p-4 border-b border-[#e2e8f0] bg-[#f8fafc]">
                 <h3 className="text-sm font-bold text-[#0f172a]">INFO</h3>
