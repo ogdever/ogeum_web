@@ -2094,7 +2094,10 @@ export default function App() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {meals.map((meal, idx) => {
                 const dateStr = meal.MLSV_YMD;
-                const formattedDate = `${dateStr.slice(0, 4)}년 ${dateStr.slice(4, 6)}월 ${dateStr.slice(6, 8)}일`;
+                const mealDay = ['일', '월', '화', '수', '목', '금', '토'][
+                  new Date(Number(dateStr.slice(0, 4)), Number(dateStr.slice(4, 6)) - 1, Number(dateStr.slice(6, 8))).getDay()
+                ];
+                const formattedDate = `${dateStr.slice(0, 4)}년 ${dateStr.slice(4, 6)}월 ${dateStr.slice(6, 8)}일(${mealDay})`;
                 const dishes = meal.DDISH_NM.split('<br/>').map((d: string) => d.replace(/\([0-9. ]+\)/g, '').trim()).filter((d: string) => d);
 
                 return (
