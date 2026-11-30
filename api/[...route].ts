@@ -165,7 +165,16 @@ const normalizeLetterInput = (body: any): { data?: Record<string, any>; error?: 
 	return { data: { issue_date, title, publisher, has_survey: body.has_survey, school_year: Number(issue_date.slice(0, 4)) } };
 };
 
-/** 해당 학년도의 다음 번호 (마지막 번호 + 1) */
+/** 학년도별 넘버링 시작번호 (관리자 설정, 없으면 1) */
+const letterStartKey = (year: number) => `letter_start_no_${year}`;
+const getLetterStartNo = async (supabase: any, year: number): Promise<number> => {
+	const { data, error } = await supabase.from("admin_settings").select("setting_value").eq("setting_key", letterStartKey(year)).maybeSingle();
+	if (error) throw error;
+	const n = Number(data?.setting_value);
+	return Number.isInteger(n) && n > 0 ? n : 1;
+};
+
+/** 해당 학년도의 다음 번호 = max(마지막 번호 + 1, 시작번호) */
 const getNextLetterNo = async (supabase: any, year: number): Promise<number> => {
 	const { data, error } = await supabase
 		.from("home_letters")
@@ -174,7 +183,9 @@ const getNextLetterNo = async (supabase: any, year: number): Promise<number> => 
 		.order("letter_no", { ascending: false })
 		.limit(1);
 	if (error) throw error;
-	return Number(data?.[0]?.letter_no || 0) + 1;
+	const last = Number(data?.[0]?.letter_no || 0);
+	const start = await getLetterStartNo(supabase, year);
+	return Math.max(last + 1, start);
 };
 
 /** 등록/수정. 번호는 서버에서 부여 (동시 등록 시 중복되면 다시 시도) */
@@ -684,6 +695,29 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 				.order("letter_no", { ascending: true });
 			if (error) return json(res, 500, { error: error.message });
 			return json(res, 200, data || []);
+		}
+
+		// 다음 번호 미리보기 (등록 창, 관리자 화면)
+		if (pathname === "/api/letters/next-no" && method === "GET") {
+			const year = Number(url.searchParams.get("year"));
+			if (!Number.isInteger(year) || year < 2000 || year > 2100) return json(res, 400, { error: "Invalid year" });
+			const [next_no, start_no] = await Promise.all([getNextLetterNo(supabase, year), getLetterStartNo(supabase, year)]);
+			return json(res, 200, { year, next_no, start_no });
+		}
+
+		// 관리자: 학년도별 넘버링 시작번호 저장
+		if (pathname === "/api/admin-settings/letter-start" && method === "POST") {
+			if (!(await isAdminRequest(req))) return json(res, 403, { error: "Unauthorized" });
+			const body = parseBody(req.body);
+			const year = Number(body?.year);
+			const startNo = Number(body?.start_no);
+			if (!Number.isInteger(year) || year < 2000 || year > 2100) return json(res, 400, { error: "학년도를 확인해 주세요." });
+			if (!Number.isInteger(startNo) || startNo < 1 || startNo > 999) return json(res, 400, { error: "시작번호는 1~999 사이의 숫자여야 합니다." });
+			const { error } = await supabase
+				.from("admin_settings")
+				.upsert({ setting_key: letterStartKey(year), setting_value: String(startNo), updated_at: new Date().toISOString() } as never, { onConflict: "setting_key" });
+			if (error) return json(res, 500, { error: error.message });
+			return json(res, 200, { success: true });
 		}
 
 		if (pathname === "/api/letters" && method === "POST") {

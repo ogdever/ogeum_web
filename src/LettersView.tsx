@@ -88,13 +88,26 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
   const editingItem = form?.id ? items.find((x) => x.id === form.id) : undefined;
   const formYear = form ? yearOf(form.issue_date) : null;
 
-  // 화면에 미리 보여줄 번호 (실제 번호는 저장할 때 서버가 확정)
-  const previewNo = useMemo(() => {
-    if (!form || !formYear) return null;
-    if (editingItem && editingItem.school_year === formYear) return editingItem.letter_no;
-    const max = items.filter((x) => x.school_year === formYear).reduce((m, x) => Math.max(m, x.letter_no), 0);
-    return max + 1;
-  }, [form, formYear, editingItem, items]);
+  // 화면에 미리 보여줄 번호 (서버 계산: 마지막 번호+1 과 관리자 시작번호 중 큰 값, 저장 시 확정)
+  const [serverNextNo, setServerNextNo] = useState<number | null>(null);
+  const keepsNumber = Boolean(editingItem && editingItem.school_year === formYear);
+  useEffect(() => {
+    if (!form || !formYear || keepsNumber) {
+      setServerNextNo(null);
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/letters/next-no?year=${formYear}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (!cancelled) setServerNextNo(body && Number.isInteger(body.next_no) ? body.next_no : null);
+      })
+      .catch(() => !cancelled && setServerNextNo(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [form !== null, formYear, keepsNumber, items]);
+  const previewNo = keepsNumber && editingItem ? editingItem.letter_no : serverNextNo;
 
   const openNew = () => setForm({ issue_date: todayString(), title: '', has_survey: null, publisher: '' });
   const openEdit = (item: LetterEntry) =>
@@ -401,3 +414,115 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
 };
 
 export default LettersView;
+
+/** 관리자 화면: 학년도별 가정통신문 넘버링 시작번호 설정 */
+export const LetterNumberSetting: React.FC<{ adminToken: string }> = ({ adminToken }) => {
+  const [year, setYear] = useState(() => new Date().getFullYear());
+  const [startNo, setStartNo] = useState('');
+  const [status, setStatus] = useState<{ start_no: number; next_no: number } | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const loadStatus = async (targetYear: number) => {
+    try {
+      const res = await fetch(`/api/letters/next-no?year=${targetYear}`);
+      if (!res.ok) return setStatus(null);
+      const body = await res.json();
+      setStatus({ start_no: body.start_no, next_no: body.next_no });
+      setStartNo(String(body.start_no));
+    } catch {
+      setStatus(null);
+    }
+  };
+
+  useEffect(() => {
+    if (year >= 2000 && year <= 2100) loadStatus(year);
+  }, [year]);
+
+  const handleSave = async () => {
+    const n = Number(startNo);
+    if (!Number.isInteger(n) || n < 1 || n > 999) return alert('시작번호는 1~999 사이의 숫자로 입력해 주세요.');
+    setIsSaving(true);
+    try {
+      const res = await fetch('/api/admin-settings/letter-start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({ year, start_no: n }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert('저장 실패: ' + (body.error || `HTTP ${res.status}`) + (res.status === 403 ? '\n(로그인이 만료되었을 수 있습니다. 다시 로그인해 주세요.)' : ''));
+        return;
+      }
+      await loadStatus(year);
+      alert(`${year}학년도 가정통신문 시작번호를 ${formatNo(n)}(으)로 저장했습니다.`);
+    } catch {
+      alert('저장 중 오류가 발생했습니다. 네트워크 연결을 확인해 주세요.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // 다음 번호가 시작번호보다 크면 '마지막 등록 번호 + 1'로 정해진 것 → 마지막 번호 = next_no - 1
+  const lastRegisteredNo = status && status.next_no > status.start_no ? status.next_no - 1 : null;
+  const willSkipStart = lastRegisteredNo !== null && Number(startNo) > 0 && lastRegisteredNo >= Number(startNo);
+
+  return (
+    <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] overflow-hidden">
+      <div className="p-6 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
+        <div className="flex items-center gap-3">
+          <div className="bg-blue-50 p-2 rounded-lg border border-blue-200">
+            <FileText size={20} className="text-blue-600" />
+          </div>
+          <h2 className="text-xl font-bold text-[#0f172a]">가정통신문 넘버링 시작번호</h2>
+        </div>
+      </div>
+      <div className="p-6 space-y-4">
+        <p className="text-[#64748b] text-sm">
+          학년도별로 가정통신문 번호를 몇 번부터 시작할지 정합니다. 이미 그보다 큰 번호가 등록되어 있으면 그 다음 번호부터 이어집니다.
+        </p>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-sm font-medium text-[#64748b] mb-2">학년도</label>
+            <input
+              type="number"
+              value={year}
+              min={2000}
+              max={2100}
+              onChange={(e) => setYear(Number(e.target.value))}
+              className="w-full px-4 py-3 rounded-xl border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-[#64748b] mb-2">시작번호</label>
+            <input
+              type="number"
+              value={startNo}
+              min={1}
+              max={999}
+              onChange={(e) => setStartNo(e.target.value)}
+              placeholder="예: 1"
+              className="w-full px-4 py-3 rounded-xl border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] outline-none"
+            />
+          </div>
+        </div>
+        {status && (
+          <p className="text-sm text-[#475569]">
+            현재 {year}학년도 설정: 시작번호 <b>{formatNo(status.start_no)}</b> · 다음 등록 번호 <b className="text-[#1d4ed8]">{formatNo(status.next_no)}</b>
+          </p>
+        )}
+        {willSkipStart && (
+          <p className="text-xs text-amber-700">※ 이미 {formatNo(lastRegisteredNo || 0)}번까지 등록되어 있어, 저장해도 다음 번호는 {formatNo((lastRegisteredNo || 0) + 1)}부터입니다.</p>
+        )}
+        <button
+          onClick={handleSave}
+          disabled={isSaving}
+          className={`w-full flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-bold transition-all shadow-lg ${
+            isSaving ? 'bg-blue-500 text-white scale-95' : 'bg-[#3b82f6] text-white hover:bg-[#2563eb] shadow-blue-100'
+          }`}
+        >
+          {isSaving ? '저장 중...' : '시작번호 저장'}
+        </button>
+      </div>
+    </div>
+  );
+};

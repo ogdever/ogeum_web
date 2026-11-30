@@ -9,7 +9,7 @@ import PasswordGuard from './PasswordGuard';
 import { RichTextEditor, RichContent, contentToHtml } from './richText';
 import BroadcastView from './BroadcastView';
 import TimetableView from './TimetableView';
-import LettersView from './LettersView';
+import LettersView, { LetterNumberSetting } from './LettersView';
 import { 
   ChevronLeft, 
   ChevronRight, 
@@ -2296,6 +2296,9 @@ export default function App() {
                   </button>
                 </div>
               </div>
+
+              {/* 가정통신문 넘버링 시작번호 */}
+              <LetterNumberSetting adminToken={adminToken} />
 
               <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] overflow-hidden">
                 <div className="p-6 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
