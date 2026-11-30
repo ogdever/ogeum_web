@@ -1192,17 +1192,17 @@ export default function App() {
             <ChevronLeft size={24} />
           </button>
         )}
-        <div className="flex items-center gap-3">
-          <div className="bg-[#0f172a] p-2 rounded-xl shadow-lg shadow-slate-200">
-            <School size={28} className="text-white" />
-          </div>
-          <h1 
-            className="text-4xl font-black tracking-tighter text-[#0f172a] cursor-pointer"
+        {/* 로고 (누르면 홈으로) */}
+        <h1 className="m-0">
+          <button
+            type="button"
             onClick={() => setView('main')}
+            className="block rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
+            title="홈으로"
           >
-            {title}
-          </h1>
-        </div>
+            <img src="/ogeum-logo.png" alt={title} className="h-11 md:h-14 w-auto select-none" draggable={false} />
+          </button>
+        </h1>
       </div>
       <div className="flex flex-col sm:flex-row items-center gap-4 md:gap-6 max-w-full min-w-0">
         <nav className="flex items-center gap-3 md:gap-6 text-xs md:text-sm font-bold text-[#64748b] whitespace-nowrap max-w-full overflow-x-auto">
