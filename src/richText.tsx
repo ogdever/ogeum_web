@@ -180,6 +180,41 @@ export const contentToHtml = (content: string | null | undefined): string => {
   return parseAndSanitize(content).innerHTML;
 };
 
+/** 저장된 본문 → 서식 없는 일반 텍스트 (엑셀 등 내보내기용, 줄바꿈 유지) */
+export const contentToPlainText = (content: string | null | undefined): string => {
+  if (!content) return '';
+  if (!RICH_TAG_PATTERN.test(content)) return content;
+  const root = parseAndSanitize(content);
+  const lines: string[] = [];
+  let current = '';
+  const walk = (node: Node) => {
+    node.childNodes.forEach((child) => {
+      if (child.nodeType === Node.TEXT_NODE) {
+        current += child.textContent || '';
+      } else if (child.nodeType === Node.ELEMENT_NODE) {
+        const tag = (child as Element).tagName;
+        if (tag === 'BR') {
+          lines.push(current);
+          current = '';
+        } else if (tag === 'DIV') {
+          if (current) {
+            lines.push(current);
+            current = '';
+          }
+          walk(child);
+          lines.push(current);
+          current = '';
+        } else {
+          walk(child);
+        }
+      }
+    });
+  };
+  walk(root);
+  if (current) lines.push(current);
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+};
+
 /** 편집기 HTML → 저장용 문자열 (서식이 없으면 일반 텍스트, 비어 있으면 "") */
 export const normalizeEditorHtml = (html: string): string => {
   const root = parseAndSanitize(html);

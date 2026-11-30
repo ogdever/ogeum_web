@@ -10,6 +10,7 @@ import { RichTextEditor, RichContent, contentToHtml } from './richText';
 import BroadcastView from './BroadcastView';
 import TimetableView from './TimetableView';
 import LettersView, { LetterNumberSetting } from './LettersView';
+import AdminScheduleExport from './AdminScheduleExport';
 import { 
   ChevronLeft, 
   ChevronRight, 
@@ -2296,6 +2297,9 @@ export default function App() {
                   </button>
                 </div>
               </div>
+
+              {/* 일정 내역 엑셀 다운로드 */}
+              <AdminScheduleExport />
 
               {/* 가정통신문 넘버링 시작번호 */}
               <LetterNumberSetting adminToken={adminToken} />
