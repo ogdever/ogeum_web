@@ -936,7 +936,7 @@ export default function App() {
       const res = await fetch('/api/admin/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: adminId, password: adminPw })
+        body: JSON.stringify({ email: adminId.trim(), password: adminPw })
       });
       if (res.ok) {
         const data = await res.json();
@@ -945,7 +945,7 @@ export default function App() {
         fetchEntryPassword(data.token);
         fetchDepartments(data.token);
       } else {
-        setError("ID 또는 비밀번호가 올바르지 않습니다.");
+        setError("이메일 또는 비밀번호가 올바르지 않습니다.");
       }
     } catch (err) {
       console.error("Admin login failed", err);
@@ -2175,9 +2175,11 @@ export default function App() {
               </div>
               <form onSubmit={handleAdminLogin} className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-[#64748b] mb-1">ID</label>
-                  <input 
-                    type="text" 
+                  <label className="block text-sm font-medium text-[#64748b] mb-1">Email</label>
+                  <input
+                    type="email"
+                    autoComplete="username"
+                    placeholder="admin@example.com"
                     value={adminId} 
                     onChange={(e) => setAdminId(e.target.value)}
                     className="w-full px-4 py-3 rounded-xl border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] outline-none"

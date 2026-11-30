@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { createHmac, timingSafeEqual } from "crypto";
+import { timingSafeEqual } from "crypto";
 
 type ApiRequest = {
 	method?: string;
@@ -87,8 +87,16 @@ const getStorageBucket = () => process.env.SUPABASE_STORAGE_BUCKET || "attachmen
 const MAX_ATTACHMENT_BYTES = 1 * 1024 * 1024;
 const MAX_ATTACHMENTS_PER_SCHEDULE = 3;
 
+// 서버 전용 클라이언트 (Secret key: sb_secret_... / RLS 우회, 절대 브라우저에 노출 금지)
 const getSupabase = () => {
-	return createClient(getEnv("SUPABASE_URL"), getEnv("SUPABASE_SERVICE_ROLE_KEY"), {
+	return createClient(getEnv("SUPABASE_URL"), getEnv("SUPABASE_SECRET_KEY"), {
+		auth: { persistSession: false, autoRefreshToken: false },
+	});
+};
+
+// 관리자 로그인(Supabase Auth)용 클라이언트 (Publishable key: sb_publishable_...)
+const getSupabaseAuthClient = () => {
+	return createClient(getEnv("SUPABASE_URL"), getEnv("SUPABASE_PUBLISHABLE_KEY"), {
 		auth: { persistSession: false, autoRefreshToken: false },
 	});
 };
@@ -170,30 +178,6 @@ const safeEqual = (a: string, b: string): boolean => {
 	}
 };
 
-const createAdminToken = (): string => {
-	const secret = getEnv("ADMIN_TOKEN_SECRET");
-	const ts = Date.now().toString();
-	const sig = createHmac("sha256", secret).update(ts).digest("hex");
-	return `${ts}.${sig}`;
-};
-
-const validateAdminToken = (token: string): boolean => {
-	try {
-		const dot = token.indexOf(".");
-		if (dot === -1) return false;
-		const ts = token.slice(0, dot);
-		const sig = token.slice(dot + 1);
-		const tsNum = parseInt(ts, 10);
-		if (isNaN(tsNum)) return false;
-		if (Date.now() - tsNum > 24 * 60 * 60 * 1000) return false;
-		const secret = getEnv("ADMIN_TOKEN_SECRET");
-		const expected = createHmac("sha256", secret).update(ts).digest("hex");
-		return safeEqual(sig, expected);
-	} catch {
-		return false;
-	}
-};
-
 const getAdminTokenFromRequest = (req: ApiRequest): string | null => {
 	const raw = req.headers?.["authorization"] ?? req.headers?.["Authorization"] ?? "";
 	const value = Array.isArray(raw) ? (raw[0] ?? "") : raw;
@@ -203,11 +187,13 @@ const getAdminTokenFromRequest = (req: ApiRequest): string | null => {
 	return null;
 };
 
-const isAdminRequest = (req: ApiRequest): boolean => {
+// Supabase Auth 액세스 토큰 검증 (Authentication > Users 에 등록된 사용자만 통과)
+const isAdminRequest = async (req: ApiRequest): Promise<boolean> => {
 	const token = getAdminTokenFromRequest(req);
 	if (!token) return false;
 	try {
-		return validateAdminToken(token);
+		const { data, error } = await getSupabase().auth.getUser(token);
+		return !error && Boolean(data?.user);
 	} catch {
 		return false;
 	}
@@ -349,7 +335,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 		}
 
 		if (pathname === "/api/departments" && method === "POST") {
-			if (!isAdminRequest(req)) {
+			if (!(await isAdminRequest(req))) {
 				return json(res, 403, { error: "Unauthorized" });
 			}
 			const body = parseBody(req.body);
@@ -382,7 +368,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 		}
 
 		if (pathname === "/api/attachments/bulk-delete" && method === "POST") {
-			if (!isAdminRequest(req)) {
+			if (!(await isAdminRequest(req))) {
 				return json(res, 403, { error: "Unauthorized" });
 			}
 			const body = parseBody(req.body);
@@ -396,18 +382,23 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 			return json(res, 200, { success: true, ...result });
 		}
 
-		// Admin login — credentials checked server-side, never exposed to client
+		// Admin login — Supabase Auth(Authentication > Users)의 이메일/비밀번호로 인증
 		if (pathname === "/api/admin/login" && method === "POST") {
 			const body = parseBody(req.body);
-			const adminId = getEnv("ADMIN_ID");
-			const adminPassword = getEnv("ADMIN_PASSWORD");
-			const valid =
-				safeEqual(String(body.id ?? ""), adminId) &&
-				safeEqual(String(body.password ?? ""), adminPassword);
-			if (valid) {
-				return json(res, 200, { token: createAdminToken() });
+			const email = String(body.email ?? body.id ?? "").trim();
+			const password = String(body.password ?? "");
+			if (!email || !password) {
+				return json(res, 400, { error: "이메일과 비밀번호를 입력해 주세요." });
 			}
-			return json(res, 401, { error: "인증 실패" });
+			const { data, error } = await getSupabaseAuthClient().auth.signInWithPassword({ email, password });
+			if (error || !data.session) {
+				return json(res, 401, { error: "인증 실패" });
+			}
+			return json(res, 200, {
+				token: data.session.access_token,
+				expiresAt: data.session.expires_at ?? null,
+				email: data.user?.email ?? email,
+			});
 		}
 
 		// Entry password: check if required — returns bool only, never the password itself
@@ -950,7 +941,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 
 		// Admin Settings API
 		if (pathname === "/api/admin-settings/password" && method === "GET") {
-			if (!isAdminRequest(req)) {
+			if (!(await isAdminRequest(req))) {
 				return json(res, 403, { error: "Unauthorized" });
 			}
 			const { data, error } = await supabase
@@ -968,7 +959,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 		}
 
 		if (pathname === "/api/admin-settings/password" && method === "POST") {
-			if (!isAdminRequest(req)) {
+			if (!(await isAdminRequest(req))) {
 				return json(res, 403, { error: "Unauthorized" });
 			}
 			const body = parseBody(req.body);

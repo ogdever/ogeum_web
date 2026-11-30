@@ -54,8 +54,11 @@ insert into public.admin_settings (setting_key, setting_value)
 values ('entry_password', '')
 on conflict (setting_key) do nothing;
 
--- If RLS is enabled, allow service role usage only (typical server-side setup)
-alter table public.departments disable row level security;
-alter table public.schedules disable row level security;
-alter table public.repairs disable row level security;
-alter table public.admin_settings disable row level security;
+-- RLS 활성화 (정책 없음):
+--   - 서버는 Secret key(sb_secret_...)로 접속하므로 RLS를 우회하여 전체 읽기/쓰기/삭제 가능
+--   - Publishable key(sb_publishable_...)로는 테이블에 직접 접근 불가 → 키가 노출되어도 데이터 보호
+--   - Supabase 대시보드(Table Editor / SQL Editor)는 postgres 권한으로 동작하므로 영향 없음
+alter table public.departments enable row level security;
+alter table public.schedules enable row level security;
+alter table public.repairs enable row level security;
+alter table public.admin_settings enable row level security;
