@@ -123,7 +123,7 @@ const isValidScheduleUploadPath = (filePath: string, deptCode: string) =>
 // ── 방송사용신청 ─────────────────────────────────────────────
 const BROADCAST_PERIODS = ["조회시간", "1교시", "2교시", "3교시", "4교시", "점심시간", "5교시", "6교시", "7교시", "종례시간"];
 const BROADCAST_LOCATIONS = ["1층 방송실", "소강당", "대강당", "운동장"];
-const BROADCAST_COLUMNS = "id, dept_code, dept_name, applicant, event_name, broadcast_date, period, location, notes, request_date, created_at";
+const BROADCAST_COLUMNS = "id, dept_code, dept_name, applicant, event_name, broadcast_date, period, location, notes, request_date, is_completed, completed_at, created_at";
 
 const normalizeBroadcastInput = (body: any): { data?: Record<string, string | null>; error?: string } => {
 	const s = (value: unknown, max: number) => String(value ?? "").trim().slice(0, max);
@@ -678,6 +678,19 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 			const { error } = Number.isInteger(id) && id > 0
 				? await supabase.from("broadcasts").update(data as never).eq("id", id)
 				: await supabase.from("broadcasts").insert(data as never);
+			if (error) return json(res, 500, { error: error.message });
+			return json(res, 200, { success: true });
+		}
+
+		// 방송완료 / 완료 취소
+		const broadcastCompleteMatch = pathname.match(/^\/api\/broadcasts\/(\d+)\/complete$/);
+		if (broadcastCompleteMatch && method === "PATCH") {
+			const body = parseBody(req.body);
+			const completed = body?.completed !== false;
+			const { error } = await supabase
+				.from("broadcasts")
+				.update({ is_completed: completed, completed_at: completed ? new Date().toISOString() : null } as never)
+				.eq("id", Number(broadcastCompleteMatch[1]));
 			if (error) return json(res, 500, { error: error.message });
 			return json(res, 200, { success: true });
 		}

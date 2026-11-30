@@ -126,3 +126,7 @@ alter table public.home_letters add column if not exists print_grades text not n
 -- 가정통신문: 완료처리
 alter table public.home_letters add column if not exists is_completed boolean not null default false;
 alter table public.home_letters add column if not exists completed_at timestamptz;
+
+-- 방송사용신청: 방송완료 처리
+alter table public.broadcasts add column if not exists is_completed boolean not null default false;
+alter table public.broadcasts add column if not exists completed_at timestamptz;

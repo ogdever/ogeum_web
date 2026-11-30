@@ -16,12 +16,6 @@ const withWeekday = (value: string) => {
   const d = new Date(`${value}T00:00:00`);
   return Number.isNaN(d.getTime()) ? value : `${value.replace(/-/g, '.')}(${WEEKDAYS[d.getDay()]})`;
 };
-const formatDateTime = (value?: string | null) => {
-  if (!value) return '';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '';
-  return `${toDateString(d).replace(/-/g, '.')} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
 
 type ScheduleRow = {
   date: string;
@@ -78,16 +72,14 @@ const AdminScheduleExport: React.FC = () => {
         return {
           번호: i + 1,
           날짜: withWeekday(r.date),
-          부서암호: r.dept_code,
           부서명: r.dept_name,
           내용: contentToPlainText(r.content),
           첨부파일: attachmentNames,
-          최종수정: formatDateTime(r.updated_at),
         };
       });
 
       const worksheet = XLSX.utils.json_to_sheet(sheetRows);
-      worksheet['!cols'] = [{ wch: 6 }, { wch: 16 }, { wch: 10 }, { wch: 16 }, { wch: 80 }, { wch: 30 }, { wch: 18 }];
+      worksheet['!cols'] = [{ wch: 6 }, { wch: 16 }, { wch: 16 }, { wch: 80 }, { wch: 30 }];
       const workbook = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(workbook, worksheet, '일정내역');
       const fileName = `일정내역_${startDate.replace(/-/g, '')}-${endDate.replace(/-/g, '')}.xlsx`;

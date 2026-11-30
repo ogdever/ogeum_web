@@ -15,7 +15,14 @@ import {
   Edit3,
   Trash2,
   Download,
+  ArrowLeft,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw,
 } from 'lucide-react';
+
+const PAGE_SIZE = 15;
 
 /**
  * 방송사용신청
@@ -54,6 +61,8 @@ export type BroadcastEntry = {
   location: string;
   notes: string;
   request_date?: string | null;
+  is_completed?: boolean;
+  completed_at?: string | null;
   created_at?: string;
 };
 
@@ -192,18 +201,62 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
   // 실제 진행 날짜 기준 정렬 (입력한 날짜와 무관)
   //  - 오늘 이후: 날짜 빠른 순 → 같은 날은 교시 순
   //  - 지난 방송: 아래쪽에 최근 것부터
-  const { upcomingItems, pastItems } = useMemo(() => {
+  //  - 방송완료 처리된 항목은 '완료된 방송신청'에서 최근 방송일자부터
+  const { upcomingItems, pastItems, completedItems } = useMemo(() => {
     const byDateThenPeriod = (a: BroadcastEntry, b: BroadcastEntry) =>
       a.broadcast_date === b.broadcast_date
         ? periodIndex(a.period) - periodIndex(b.period)
         : a.broadcast_date.localeCompare(b.broadcast_date);
-    const upcoming = items.filter((x) => x.broadcast_date >= today).sort(byDateThenPeriod);
-    const past = items
-      .filter((x) => x.broadcast_date < today)
-      .sort((a, b) => (a.broadcast_date === b.broadcast_date ? byDateThenPeriod(a, b) : -byDateThenPeriod(a, b)));
-    return { upcomingItems: upcoming, pastItems: past };
+    const recentFirst = (a: BroadcastEntry, b: BroadcastEntry) =>
+      a.broadcast_date === b.broadcast_date ? byDateThenPeriod(a, b) : -byDateThenPeriod(a, b);
+    const active = items.filter((x) => !x.is_completed);
+    return {
+      upcomingItems: active.filter((x) => x.broadcast_date >= today).sort(byDateThenPeriod),
+      pastItems: active.filter((x) => x.broadcast_date < today).sort(recentFirst),
+      completedItems: items.filter((x) => x.is_completed).sort(recentFirst),
+    };
   }, [items, today]);
   const sortedItems = useMemo(() => [...upcomingItems, ...pastItems], [upcomingItems, pastItems]);
+
+  // 진행 중 / 완료된 방송신청 전환 + 15개씩 페이지
+  const [listMode, setListMode] = useState<'active' | 'completed'>('active');
+  const [page, setPage] = useState(1);
+  const [completingId, setCompletingId] = useState<number | null>(null);
+  const listItems = listMode === 'active' ? sortedItems : completedItems;
+  const totalPages = Math.max(1, Math.ceil(listItems.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pageOffset = (currentPage - 1) * PAGE_SIZE;
+  const pagedItems = listItems.slice(pageOffset, pageOffset + PAGE_SIZE);
+
+  const switchMode = (mode: 'active' | 'completed') => {
+    setListMode(mode);
+    setPage(1);
+  };
+
+  const handleToggleComplete = async (item: BroadcastEntry, completed: boolean) => {
+    if (!item.id) return;
+    const label = `${formatBroadcastDate(item.broadcast_date)} ${item.period} 「${item.event_name.slice(0, 30)}」`;
+    if (!window.confirm(completed ? `${label}을(를) 방송완료 처리할까요?` : `${label}의 완료를 취소할까요?`)) return;
+    setCompletingId(item.id);
+    try {
+      const res = await fetch(`/api/broadcasts/${item.id}/complete`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ completed }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        alert('처리 실패: ' + (body.error || `HTTP ${res.status}`));
+        return;
+      }
+      await fetchItems();
+    } catch (err) {
+      console.error('Failed to toggle broadcast completion', err);
+      alert('처리 중 오류가 발생했습니다. 네트워크 연결을 확인해 주세요.');
+    } finally {
+      setCompletingId(null);
+    }
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -279,7 +332,7 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
 
   // 엑셀 저장: 목록 전체(진행 날짜순) → 방송사용신청_YYYYMMDD.xlsx
   const handleExportExcel = async () => {
-    if (sortedItems.length === 0) {
+    if (items.length === 0) {
       alert('저장할 방송사용 신청 내역이 없습니다.');
       return;
     }
@@ -301,9 +354,10 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
           장소: r.location,
           '방송준비 필요사항 및 기타': r.notes || '',
           신청일자: getRequestDate(r) ? formatBroadcastDate(getRequestDate(r)) : '',
+          방송완료: r.is_completed ? '완료' : '',
         }));
       const worksheet = XLSX.utils.json_to_sheet(rows);
-      worksheet['!cols'] = [{ wch: 6 }, { wch: 16 }, { wch: 10 }, { wch: 16 }, { wch: 10 }, { wch: 50 }, { wch: 16 }, { wch: 40 }, { wch: 16 }];
+      worksheet['!cols'] = [{ wch: 6 }, { wch: 16 }, { wch: 10 }, { wch: 16 }, { wch: 10 }, { wch: 50 }, { wch: 16 }, { wch: 40 }, { wch: 16 }, { wch: 10 }];
       const workbook = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(workbook, worksheet, '방송사용신청');
       XLSX.writeFile(workbook, `방송사용신청_${today.replace(/-/g, '')}.xlsx`);
@@ -425,8 +479,14 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
               <Megaphone size={24} className="text-blue-400" />
             </div>
             <div>
-              <h2 className="text-xl font-bold whitespace-nowrap">방송사용신청 현황</h2>
-              <p className="text-xs text-slate-400 mt-1">항목을 누르면 자세한 내용을 볼 수 있습니다.</p>
+              <h2 className="text-xl font-bold whitespace-nowrap">
+                {listMode === 'active' ? '방송사용신청 현황' : '완료된 방송신청'}
+              </h2>
+              <p className="text-xs text-slate-400 mt-1">
+                {listMode === 'active'
+                  ? '항목을 누르면 자세한 내용을 볼 수 있습니다. 방송이 끝난 항목은 [방송완료]를 누르세요.'
+                  : '방송완료 처리된 신청입니다. [완료 취소]를 누르면 신청 현황으로 돌아갑니다.'}
+              </p>
             </div>
           </div>
           <button onClick={onClose} className="p-2 hover:bg-white/10 rounded-full transition-colors">
@@ -435,13 +495,15 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
         </div>
 
         {/* 목록: 한 줄 요약 */}
-        <div className="max-h-[560px] overflow-y-auto">
+        <div className="overflow-x-auto">
           {isLoading ? (
             <p className="px-6 py-12 text-center text-slate-400">불러오는 중...</p>
           ) : loadError ? (
             <p className="px-6 py-12 text-center text-red-500">목록을 불러오지 못했습니다: {loadError}</p>
-          ) : sortedItems.length === 0 ? (
-            <p className="px-6 py-12 text-center text-slate-400 italic">신청된 방송 사용 내역이 없습니다.</p>
+          ) : listItems.length === 0 ? (
+            <p className="px-6 py-12 text-center text-slate-400 italic">
+              {listMode === 'active' ? '신청된 방송 사용 내역이 없습니다.' : '완료된 방송신청이 없습니다.'}
+            </p>
           ) : (
             <table className="w-full text-left border-collapse table-fixed">
               <thead className="sticky top-0 z-10">
@@ -451,18 +513,22 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
                   <th className="w-[130px] px-3 py-3 text-xs font-bold text-slate-500">부서</th>
                   <th className="px-3 py-3 text-xs font-bold text-slate-500">행사명</th>
                   <th className="w-[130px] px-3 py-3 text-xs font-bold text-slate-500">장소</th>
-                  <th className="w-[100px] px-5 py-3 text-xs font-bold text-slate-500">신청자</th>
+                  <th className="w-[90px] px-3 py-3 text-xs font-bold text-slate-500">신청자</th>
+                  <th className="w-[120px] px-4 py-3 text-xs font-bold text-slate-500 text-center">
+                    {listMode === 'active' ? '방송완료' : '완료 취소'}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {sortedItems.map((item, index) => {
-                  const isPast = item.broadcast_date < today;
-                  const isFirstPast = isPast && index === upcomingItems.length;
+                {pagedItems.map((item, i) => {
+                  const index = pageOffset + i;
+                  const isPast = listMode === 'completed' || item.broadcast_date < today;
+                  const isFirstPast = listMode === 'active' && isPast && index === upcomingItems.length;
                   return (
                     <React.Fragment key={item.id}>
                     {isFirstPast && (
                       <tr className="bg-slate-50">
-                        <td colSpan={6} className="px-5 py-2 text-xs font-bold text-slate-400">지난 신청</td>
+                        <td colSpan={7} className="px-5 py-2 text-xs font-bold text-slate-400">지난 신청</td>
                       </tr>
                     )}
                     <tr
@@ -479,7 +545,28 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
                       <td className="px-3 py-3 text-sm truncate">{item.dept_name}</td>
                       <td className={`px-3 py-3 text-sm truncate ${isPast ? '' : 'font-bold text-slate-900'}`}>{item.event_name}</td>
                       <td className="px-3 py-3 text-sm truncate">{item.location}</td>
-                      <td className="px-5 py-3 text-sm truncate">{item.applicant}</td>
+                      <td className="px-3 py-3 text-sm truncate">{item.applicant}</td>
+                      <td className="px-4 py-2 text-center" onClick={(e) => e.stopPropagation()}>
+                        {listMode === 'active' ? (
+                          <button
+                            onClick={() => handleToggleComplete(item, true)}
+                            disabled={completingId === item.id}
+                            className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-50 transition-colors"
+                          >
+                            <CheckCircle2 size={14} />
+                            {completingId === item.id ? '처리 중' : '방송완료'}
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => handleToggleComplete(item, false)}
+                            disabled={completingId === item.id}
+                            className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-50 transition-colors"
+                          >
+                            <RotateCcw size={14} />
+                            {completingId === item.id ? '처리 중' : '완료 취소'}
+                          </button>
+                        )}
+                      </td>
                     </tr>
                     </React.Fragment>
                   );
@@ -489,13 +576,68 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
           )}
         </div>
 
+        {/* 페이지 이동 (15개씩) */}
+        {listItems.length > PAGE_SIZE && (
+          <div className="px-6 py-4 border-t border-slate-100 flex items-center justify-center gap-1">
+            <button
+              onClick={() => setPage(Math.max(1, currentPage - 1))}
+              disabled={currentPage === 1}
+              className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30 transition-colors"
+              title="이전 페이지"
+            >
+              <ChevronLeft size={18} />
+            </button>
+            {Array.from({ length: totalPages }, (_, n) => n + 1).map((n) => (
+              <button
+                key={n}
+                onClick={() => setPage(n)}
+                className={`min-w-[36px] h-9 px-2 rounded-lg text-sm font-bold transition-colors ${
+                  n === currentPage ? 'bg-[#3b82f6] text-white' : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {n}
+              </button>
+            ))}
+            <button
+              onClick={() => setPage(Math.min(totalPages, currentPage + 1))}
+              disabled={currentPage === totalPages}
+              className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30 transition-colors"
+              title="다음 페이지"
+            >
+              <ChevronRight size={18} />
+            </button>
+            <span className="ml-3 text-xs text-slate-400">
+              총 {listItems.length}건 · {currentPage}/{totalPages} 페이지
+            </span>
+          </div>
+        )}
+
         <div className="p-6 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-center gap-3">
+          {listMode === 'completed' ? (
+            <button
+              onClick={() => switchMode('active')}
+              className="bg-[#0f172a] text-white px-8 py-3 rounded-xl font-bold hover:bg-[#1e293b] transition-all shadow-lg flex items-center gap-2"
+            >
+              <ArrowLeft size={18} />
+              신청 현황으로
+              <span className="ml-0.5 px-2 py-0.5 rounded-full bg-white/15 text-xs">{sortedItems.length}</span>
+            </button>
+          ) : (
+          <>
           <button
             onClick={() => setForm(emptyForm())}
             className="bg-[#3b82f6] text-white px-8 py-3 rounded-xl font-bold hover:bg-[#2563eb] transition-all shadow-lg shadow-blue-100 flex items-center gap-2"
           >
             <Plus size={20} />
             방송사용 신청
+          </button>
+          <button
+            onClick={() => switchMode('completed')}
+            className="bg-white text-[#0f172a] px-6 py-3 rounded-xl font-bold border border-slate-300 hover:bg-slate-100 transition-all flex items-center gap-2"
+          >
+            <CheckCircle2 size={18} className="text-emerald-600" />
+            완료된 방송신청
+            <span className="ml-0.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs">{completedItems.length}</span>
           </button>
           <button
             onClick={() => setIsPrintOpen(true)}
@@ -511,6 +653,8 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
             <Download size={18} />
             엑셀 저장
           </button>
+          </>
+          )}
         </div>
       </div>
 

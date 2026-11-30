@@ -436,7 +436,7 @@ app.delete("/api/repairs/:id", asyncHandler(async (req, res) => {
 // ── 방송사용신청 ─────────────────────────────────────────────
 const BROADCAST_PERIODS = ["조회시간", "1교시", "2교시", "3교시", "4교시", "점심시간", "5교시", "6교시", "7교시", "종례시간"];
 const BROADCAST_LOCATIONS = ["1층 방송실", "소강당", "대강당", "운동장"];
-const BROADCAST_COLUMNS = "id, dept_code, dept_name, applicant, event_name, broadcast_date, period, location, notes, request_date, created_at";
+const BROADCAST_COLUMNS = "id, dept_code, dept_name, applicant, event_name, broadcast_date, period, location, notes, request_date, is_completed, completed_at, created_at";
 
 const normalizeBroadcastInput = (body: any): { data?: Record<string, string | null>; error?: string } => {
   const s = (value: unknown, max: number) => String(value ?? "").trim().slice(0, max);
@@ -484,6 +484,19 @@ app.post("/api/broadcasts", asyncHandler(async (req, res) => {
   const { error } = Number.isInteger(id) && id > 0
     ? await supabase.from("broadcasts").update(data).eq("id", id)
     : await supabase.from("broadcasts").insert(data);
+  if (error) return res.status(500).json({ error: error.message });
+  res.json({ success: true });
+}));
+
+// 방송완료 / 완료 취소
+app.patch("/api/broadcasts/:id/complete", asyncHandler(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
+  const completed = req.body?.completed !== false;
+  const { error } = await getSupabase()
+    .from("broadcasts")
+    .update({ is_completed: completed, completed_at: completed ? new Date().toISOString() : null })
+    .eq("id", id);
   if (error) return res.status(500).json({ error: error.message });
   res.json({ success: true });
 }));

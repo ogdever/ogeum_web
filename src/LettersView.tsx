@@ -293,7 +293,7 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
           </button>
         </div>
 
-        <div className="max-h-[620px] overflow-y-auto">
+        <div className="overflow-x-auto">
           {isLoading ? (
             <p className="px-6 py-12 text-center text-slate-400">불러오는 중...</p>
           ) : loadError ? (
