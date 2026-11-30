@@ -95,20 +95,54 @@ const escapeHtml = (value: string) =>
 
 const STUDENT_COUNT_DEPT_CODE = '015';
 
-// 로고 옆 달리는 캐릭터: 페이지를 새로 열 때(새로고침 포함) 한 번만 재생.
-// 재생이 끝난 뒤에는 메뉴를 오가도 마지막 장면(정지 이미지)만 보여준다.
-const RUN_GIF_DURATION_MS = 12 * 140 + 200; // 12프레임 × 0.14초 + 여유
-let runGifPlayedThisLoad = false;
+// 로고 옆 달리는 캐릭터: 홈 화면에 들어올 때마다(새로고침, 다른 메뉴→홈, 홈에서 홈/로고 다시 누름) 1회 재생.
+// GIF 자체가 1회 재생 파일이라 끝나면 마지막 장면에서 멈춘다.
+// 매번 새 주소(object URL)로 바꿔 처음부터 다시 재생시키되, 파일은 한 번만 내려받는다.
+let runGifBlobPromise: Promise<Blob> | null = null;
 
 export default function App() {
   const [isEntryUnlocked, setIsEntryUnlocked] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      runGifPlayedThisLoad = true;
-    }, RUN_GIF_DURATION_MS);
-    return () => clearTimeout(timer);
-  }, []);
   const [view, setView] = useState<'main' | 'admin' | 'repair' | 'broadcast' | 'timetable' | 'letters' | 'meal' | 'academic'>('main');
+  const [homeAnimKey, setHomeAnimKey] = useState(0);
+  const [runGifSrc, setRunGifSrc] = useState('');
+
+  // 다른 화면에서 홈으로 들어오면 재생 (첫 화면 포함)
+  useEffect(() => {
+    if (view === 'main') setHomeAnimKey((k) => k + 1);
+  }, [view]);
+
+  // 홈에 있는 상태에서 홈 메뉴/로고를 다시 눌러도 재생
+  const goHome = () => {
+    if (view === 'main') setHomeAnimKey((k) => k + 1);
+    else setView('main');
+  };
+
+  useEffect(() => {
+    if (homeAnimKey === 0) return;
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    runGifBlobPromise ||= fetch('/run.gif').then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.blob();
+    });
+    runGifBlobPromise
+      .then((blob) => {
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(blob);
+        setRunGifSrc(objectUrl);
+      })
+      .catch(() => {
+        runGifBlobPromise = null;
+        if (!cancelled) setRunGifSrc(`/run.gif?play=${homeAnimKey}`); // 실패 시 주소를 바꿔 재생
+      });
+    return () => {
+      cancelled = true;
+      if (objectUrl) {
+        const url = objectUrl;
+        setTimeout(() => URL.revokeObjectURL(url), 3000);
+      }
+    };
+  }, [homeAnimKey]);
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
   const [adminId, setAdminId] = useState("");
   const [adminPw, setAdminPw] = useState("");
@@ -1223,17 +1257,18 @@ export default function App() {
         <h1 className="m-0">
           <button
             type="button"
-            onClick={() => setView('main')}
+            onClick={goHome}
             className="block rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#3b82f6]"
             title="홈으로"
           >
             <img src="/ogeum-logo.png" alt={title} className="h-11 md:h-14 w-auto select-none" draggable={false} />
           </button>
         </h1>
-        {/* 로고 옆 달리는 캐릭터 (메인 화면에만 표시, 장식용, '애니메이션 줄이기' 설정 사용자에게는 숨김) */}
-        {view === 'main' && (
+        {/* 로고 옆 달리는 캐릭터 (메인 화면에만 표시, 홈에 올 때마다 1회 재생, 장식용, '애니메이션 줄이기' 설정 사용자에게는 숨김) */}
+        {view === 'main' && runGifSrc && (
           <img
-            src={runGifPlayedThisLoad ? '/run-end.png' : '/run.gif'}
+            key={homeAnimKey}
+            src={runGifSrc}
             alt=""
             aria-hidden="true"
             draggable={false}
@@ -1244,7 +1279,7 @@ export default function App() {
       <div className="flex flex-col sm:flex-row items-center gap-4 md:gap-6 max-w-full min-w-0">
         <nav className="flex items-center gap-3 md:gap-6 text-xs md:text-sm font-bold text-[#64748b] whitespace-nowrap max-w-full overflow-x-auto px-3 py-1.5">
 
-          <button onClick={() => setView('main')} className={`hover:text-[#0f172a] hover:scale-[1.2] transition-all duration-150 whitespace-nowrap ${view === 'main' ? 'text-[#3b82f6]' : ''}`}>홈</button>
+          <button onClick={goHome} className={`hover:text-[#0f172a] hover:scale-[1.2] transition-all duration-150 whitespace-nowrap ${view === 'main' ? 'text-[#3b82f6]' : ''}`}>홈</button>
           <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
           <button onClick={() => setView('timetable')} className={`hover:text-[#0f172a] hover:scale-[1.2] transition-all duration-150 whitespace-nowrap ${view === 'timetable' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>시간표 조회</button>
           <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
