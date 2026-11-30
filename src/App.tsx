@@ -2245,11 +2245,11 @@ export default function App() {
                       <span className="bg-white/20 px-3 py-1 rounded-full text-xs font-bold">{meal.MMEAL_SC_NM}</span>
                     </div>
                     <div className="p-6 flex-1">
-                      <ul className="space-y-3">
+                      <ul className="space-y-1">
                         {dishes.map((dish: string, dIdx: number) => (
-                          <li key={dIdx} className="flex items-start gap-2 text-[#475569]">
-                            <span className="text-[#5c5ce0] mt-1.5">•</span>
-                            <span className="text-lg font-medium">{dish}</span>
+                          <li key={dIdx} className="flex items-start gap-2 text-[#475569] leading-snug">
+                            <span className="text-[#5c5ce0] mt-0.5">•</span>
+                            <span className="text-lg leading-snug font-medium">{dish}</span>
                           </li>
                         ))}
                       </ul>

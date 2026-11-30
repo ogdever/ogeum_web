@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, Download, FileText, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, CheckSquare, ChevronLeft, ChevronRight, Download, FileText, Plus, Square, Trash2, X } from 'lucide-react';
 
 const PAGE_SIZE = 15;
 
@@ -253,7 +253,7 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
         '번호(3자리)': formatNo(r.letter_no),
         발행일: formatDate(r.issue_date),
         제목: r.title,
-        '설문유/무': r.has_survey ? '유' : '무',
+        '설문 유/무': r.has_survey ? '유' : '무',
         '종이 인쇄': r.print_grades ? r.print_grades.split(',').join(', ') : '',
         발행인: r.publisher,
         완료여부: r.is_completed ? '완료' : '진행 중',
@@ -283,8 +283,8 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
               </h2>
               <p className="text-xs text-slate-400 mt-1">
                 {listMode === 'active'
-                  ? '항목을 누르면 수정하거나 삭제할 수 있습니다. 처리가 끝난 항목은 [완료처리]를 누르세요.'
-                  : '완료처리된 가정통신문입니다. [완료 취소]를 누르면 등록 현황으로 돌아갑니다.'}
+                  ? '항목을 누르면 수정하거나 삭제할 수 있습니다. 처리가 끝난 항목은 완료처리 칸을 체크하세요.'
+                  : '완료처리된 가정통신문입니다. 체크를 풀면 등록 현황으로 돌아갑니다.'}
               </p>
             </div>
           </div>
@@ -310,11 +310,11 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
                   <th className="w-[100px] px-3 py-3 text-xs font-bold text-slate-500 text-center">번호(3자리)</th>
                   <th className="w-[150px] px-3 py-3 text-xs font-bold text-slate-500">발행일</th>
                   <th className="px-3 py-3 text-xs font-bold text-slate-500">제목</th>
-                  <th className="w-[100px] px-3 py-3 text-xs font-bold text-slate-500 text-center">설문유/무</th>
+                  <th className="w-[100px] px-3 py-3 text-xs font-bold text-slate-500 text-center">설문 유/무</th>
                   <th className="w-[150px] px-3 py-3 text-xs font-bold text-slate-500 text-center">종이 인쇄</th>
                   <th className="w-[110px] px-3 py-3 text-xs font-bold text-slate-500">발행인</th>
                   <th className="w-[130px] px-4 py-3 text-xs font-bold text-slate-500 text-center">
-                    {listMode === 'active' ? '완료처리' : '완료 취소'}
+                    완료처리
                   </th>
                 </tr>
               </thead>
@@ -343,25 +343,20 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
                     </td>
                     <td className="px-3 py-3 text-sm truncate">{item.publisher}</td>
                     <td className="px-4 py-2 text-center" onClick={(e) => e.stopPropagation()}>
-                      {listMode === 'active' ? (
-                        <button
-                          onClick={() => handleToggleComplete(item, true)}
-                          disabled={completingId === item.id}
-                          className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-50 transition-colors"
-                        >
-                          <CheckCircle2 size={14} />
-                          {completingId === item.id ? '처리 중' : '완료처리'}
-                        </button>
-                      ) : (
-                        <button
-                          onClick={() => handleToggleComplete(item, false)}
-                          disabled={completingId === item.id}
-                          className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-50 transition-colors"
-                        >
-                          <RotateCcw size={14} />
-                          {completingId === item.id ? '처리 중' : '완료 취소'}
-                        </button>
-                      )}
+                      {/* 체크하면 완료된 가정통신문으로, 체크를 풀면 등록 현황으로 */}
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={Boolean(item.is_completed)}
+                        onClick={() => handleToggleComplete(item, !item.is_completed)}
+                        disabled={completingId === item.id}
+                        title={item.is_completed ? '체크를 풀면 등록 현황으로 돌아갑니다' : '체크하면 완료된 가정통신문으로 이동합니다'}
+                        className={`p-1 rounded-md transition-colors disabled:opacity-40 ${
+                          item.is_completed ? 'text-green-600 hover:bg-green-50' : 'text-slate-300 hover:text-slate-400 hover:bg-slate-100'
+                        }`}
+                      >
+                        {item.is_completed ? <CheckSquare size={22} /> : <Square size={22} />}
+                      </button>
                     </td>
                   </tr>
                 ))}
