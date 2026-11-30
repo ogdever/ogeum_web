@@ -120,6 +120,34 @@ const isValidScheduleUploadPath = (filePath: string, deptCode: string) =>
 	new RegExp(`^schedules/\\d{4}-\\d{2}-\\d{2}/${deptCode}/[A-Za-z0-9._-]+$`).test(filePath) &&
 	!filePath.includes("..");
 
+// ── 방송사용신청 ─────────────────────────────────────────────
+const BROADCAST_PERIODS = ["조회시간", "1교시", "2교시", "3교시", "4교시", "점심시간", "5교시", "6교시", "7교시", "종례시간"];
+const BROADCAST_LOCATIONS = ["1층 방송실", "소강당", "대강당", "운동장"];
+const BROADCAST_COLUMNS = "id, dept_code, dept_name, applicant, event_name, broadcast_date, period, location, notes, created_at";
+
+const normalizeBroadcastInput = (body: any): { data?: Record<string, string>; error?: string } => {
+	const s = (value: unknown, max: number) => String(value ?? "").trim().slice(0, max);
+	const data = {
+		dept_code: s(body?.dept_code, 20),
+		dept_name: s(body?.dept_name, 50),
+		applicant: s(body?.applicant, 50),
+		event_name: s(body?.event_name, 1000),
+		broadcast_date: s(body?.broadcast_date, 10),
+		period: s(body?.period, 20),
+		location: s(body?.location, 200),
+		notes: s(body?.notes, 2000),
+	};
+	if (!data.dept_code || !data.dept_name || !data.applicant || !data.event_name) {
+		return { error: "필수 항목을 모두 입력해 주세요." };
+	}
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(data.broadcast_date)) return { error: "방송일자를 선택해 주세요." };
+	if (!BROADCAST_PERIODS.includes(data.period)) return { error: "교시를 선택해 주세요." };
+	if (!BROADCAST_LOCATIONS.includes(data.location) && !/^기타(: .+)?$/s.test(data.location)) {
+		return { error: "장소를 선택해 주세요." };
+	}
+	return { data };
+};
+
 type StoredScheduleRow = {
 	file_name?: string | null;
 	file_path?: string | null;
@@ -549,6 +577,41 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 				return json(res, 500, { error: error.message });
 			}
 
+			return json(res, 200, { success: true });
+		}
+
+		// 방송사용신청
+		if (pathname === "/api/broadcasts" && method === "GET") {
+			const start = String(url.searchParams.get("start") || "").trim();
+			const end = String(url.searchParams.get("end") || "").trim();
+			let query = supabase.from("broadcasts").select(BROADCAST_COLUMNS);
+			if (/^\d{4}-\d{2}-\d{2}$/.test(start)) query = query.gte("broadcast_date", start);
+			if (/^\d{4}-\d{2}-\d{2}$/.test(end)) query = query.lte("broadcast_date", end);
+			const { data, error } = await query
+				.order("broadcast_date", { ascending: false })
+				.order("id", { ascending: false });
+			if (error) return json(res, 500, { error: error.message });
+			return json(res, 200, data || []);
+		}
+
+		if (pathname === "/api/broadcasts" && method === "POST") {
+			const body = parseBody(req.body);
+			const { data, error: validationError } = normalizeBroadcastInput(body);
+			if (!data) return json(res, 400, { error: validationError });
+			const id = Number(body?.id);
+			const { error } = Number.isInteger(id) && id > 0
+				? await supabase.from("broadcasts").update(data as never).eq("id", id)
+				: await supabase.from("broadcasts").insert(data as never);
+			if (error) return json(res, 500, { error: error.message });
+			return json(res, 200, { success: true });
+		}
+
+		const broadcastDeleteMatch = pathname.match(/^\/api\/broadcasts\/([^/]+)$/);
+		if (broadcastDeleteMatch && method === "DELETE") {
+			const id = Number(broadcastDeleteMatch[1]);
+			if (!Number.isInteger(id) || id <= 0) return json(res, 400, { error: "Invalid id" });
+			const { error } = await supabase.from("broadcasts").delete().eq("id", id);
+			if (error) return json(res, 500, { error: error.message });
 			return json(res, 200, { success: true });
 		}
 

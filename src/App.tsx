@@ -7,6 +7,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import PasswordGuard from './PasswordGuard';
 import { RichTextEditor, RichContent, contentToHtml } from './richText';
+import BroadcastView from './BroadcastView';
 import { 
   ChevronLeft, 
   ChevronRight, 
@@ -91,7 +92,7 @@ const STUDENT_COUNT_DEPT_CODE = '015';
 
 export default function App() {
   const [isEntryUnlocked, setIsEntryUnlocked] = useState(false);
-  const [view, setView] = useState<'main' | 'admin' | 'repair' | 'meal' | 'academic'>('main');
+  const [view, setView] = useState<'main' | 'admin' | 'repair' | 'broadcast' | 'meal' | 'academic'>('main');
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
   const [adminId, setAdminId] = useState("");
   const [adminPw, setAdminPw] = useState("");
@@ -1183,14 +1184,6 @@ export default function App() {
     );
   };
 
-  const handleOpenBroadcastForm = () => {
-    window.open(
-      'https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=fYEfyfTmqECSTtcrkCjceSAChx3sQ_lElpQNLY-_W15UQzBLSlMwOUtMV1ZBVVdWQlczRDJOMEFDUi4u',
-      '_blank',
-      'noopener,noreferrer'
-    );
-  };
-
   const renderHeader = (title: string, onBack?: () => void) => (
     // 화면 전체 폭 흰색 헤더 바 (부모 컨테이너 폭을 벗어나 화면 양 끝까지 확장, 페이지 상단에 밀착)
     <header className="sticky top-0 z-50 mb-8 -mt-4 md:-mt-8 w-screen ml-[calc(50%-50vw)] bg-white/95 backdrop-blur-sm border-b border-[#e2e8f0]">
@@ -1223,12 +1216,7 @@ export default function App() {
           <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
           <button onClick={() => setView('repair')} className={`hover:text-[#0f172a] transition-colors whitespace-nowrap ${view === 'repair' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>기자재 수리신청</button>
           <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
-          <button
-            onClick={handleOpenBroadcastForm}
-            className="hover:text-[#0f172a] transition-colors whitespace-nowrap"
-          >
-            방송사용신청
-          </button>
+          <button onClick={() => setView('broadcast')} className={`hover:text-[#0f172a] transition-colors whitespace-nowrap ${view === 'broadcast' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>방송사용신청</button>
           <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
           <button onClick={() => setView('meal')} className={`hover:text-[#0f172a] transition-colors whitespace-nowrap ${view === 'meal' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>금주의 급식</button>
           <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
@@ -2003,6 +1991,28 @@ export default function App() {
   if (!isEntryUnlocked) {
     return <PasswordGuard onUnlock={() => setIsEntryUnlocked(true)} />;
   }
+
+  if (view === 'broadcast') return (
+    <div className="min-h-screen overflow-x-clip bg-[#f8fafc] text-[#1e293b] font-sans p-4 md:p-8 flex flex-col">
+      <div className="max-w-7xl mx-auto flex-1 w-full min-w-0">
+        {renderHeader('OGEUM NEST', () => setView('main'))}
+        <BroadcastView onClose={() => setView('main')} />
+      </div>
+      <footer className="mt-12 py-8 border-t border-[#e2e8f0]">
+        <div className="max-w-7xl mx-auto flex items-center justify-center gap-6 text-sm font-medium text-[#64748b]">
+          <span>Developed by Sangmin</span>
+          <div className="w-px h-4 bg-[#e2e8f0]" />
+          <button
+            onClick={() => setView('admin')}
+            className="flex items-center gap-1.5 hover:text-[#0f172a] transition-colors group"
+          >
+            <Settings size={16} className="group-hover:rotate-45 transition-transform" />
+            ADMIN SITE
+          </button>
+        </div>
+      </footer>
+    </div>
+  );
   
   if (view === 'academic') {
     return (
