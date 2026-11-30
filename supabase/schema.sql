@@ -97,3 +97,6 @@ create index if not exists idx_broadcasts_date on public.broadcasts (broadcast_d
 alter table public.broadcasts enable row level security;
 grant select, insert, update, delete on public.broadcasts to service_role;
 grant usage, select on all sequences in schema public to service_role;
+
+-- 방송사용신청: 신청일자 (2026-11-30 추가)
+alter table public.broadcasts add column if not exists request_date date;

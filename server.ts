@@ -436,9 +436,9 @@ app.delete("/api/repairs/:id", asyncHandler(async (req, res) => {
 // ── 방송사용신청 ─────────────────────────────────────────────
 const BROADCAST_PERIODS = ["조회시간", "1교시", "2교시", "3교시", "4교시", "점심시간", "5교시", "6교시", "7교시", "종례시간"];
 const BROADCAST_LOCATIONS = ["1층 방송실", "소강당", "대강당", "운동장"];
-const BROADCAST_COLUMNS = "id, dept_code, dept_name, applicant, event_name, broadcast_date, period, location, notes, created_at";
+const BROADCAST_COLUMNS = "id, dept_code, dept_name, applicant, event_name, broadcast_date, period, location, notes, request_date, created_at";
 
-const normalizeBroadcastInput = (body: any): { data?: Record<string, string>; error?: string } => {
+const normalizeBroadcastInput = (body: any): { data?: Record<string, string | null>; error?: string } => {
   const s = (value: unknown, max: number) => String(value ?? "").trim().slice(0, max);
   const data = {
     dept_code: s(body?.dept_code, 20),
@@ -449,6 +449,7 @@ const normalizeBroadcastInput = (body: any): { data?: Record<string, string>; er
     period: s(body?.period, 20),
     location: s(body?.location, 200),
     notes: s(body?.notes, 2000),
+    request_date: s(body?.request_date, 10),
   };
   if (!data.dept_code || !data.dept_name || !data.applicant || !data.event_name) {
     return { error: "필수 항목을 모두 입력해 주세요." };
@@ -458,7 +459,8 @@ const normalizeBroadcastInput = (body: any): { data?: Record<string, string>; er
   if (!BROADCAST_LOCATIONS.includes(data.location) && !/^기타(: .+)?$/s.test(data.location)) {
     return { error: "장소를 선택해 주세요." };
   }
-  return { data };
+  if (data.request_date && !/^\d{4}-\d{2}-\d{2}$/.test(data.request_date)) return { error: "신청일자를 확인해 주세요." };
+  return { data: { ...data, request_date: data.request_date || null } };
 };
 
 app.get("/api/broadcasts", asyncHandler(async (req, res) => {
