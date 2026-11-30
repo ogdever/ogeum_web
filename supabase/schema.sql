@@ -62,3 +62,15 @@ alter table public.departments enable row level security;
 alter table public.schedules enable row level security;
 alter table public.repairs enable row level security;
 alter table public.admin_settings enable row level security;
+
+-- 권한 부여: 서버(Secret key = service_role)만 테이블 접근 허용
+--   신규 프로젝트는 테이블 생성 시 API 역할에 권한이 자동 부여되지 않을 수 있으므로 명시적으로 부여
+--   anon / authenticated (Publishable key)에는 부여하지 않음 → 직접 접근 차단
+grant usage on schema public to service_role;
+grant select, insert, update, delete on
+  public.departments,
+  public.schedules,
+  public.repairs,
+  public.admin_settings
+to service_role;
+grant usage, select on all sequences in schema public to service_role;
