@@ -30,7 +30,8 @@ import {
   Printer,
   School,
   CheckCircle2,
-  RotateCcw,
+  CheckSquare,
+  Square,
   ArrowLeft,
   MapPin,
   User,
@@ -1297,8 +1298,8 @@ export default function App() {
               </h2>
               <p className="text-xs text-slate-400 mt-1">
                 {repairListMode === 'active'
-                  ? '학교 기자재 수리 신청 내역을 확인하고 관리합니다. 수리가 끝난 항목은 [완료처리]를 누르세요.'
-                  : '완료처리된 수리건입니다. [완료 취소]를 누르면 신청 현황으로 돌아갑니다.'}
+                  ? '학교 기자재 수리 신청 내역을 확인하고 관리합니다. 수리가 끝난 항목은 완료처리 칸을 체크하세요.'
+                  : '완료처리된 수리건입니다. 체크를 풀면 신청 현황으로 돌아갑니다.'}
               </p>
             </div>
           </div>
@@ -1319,7 +1320,7 @@ export default function App() {
                 <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">장소</th>
                 <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">신청자</th>
                 <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-center">
-                  {repairListMode === 'active' ? '완료처리' : '완료 취소'}
+                  완료처리
                 </th>
                 <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">관리</th>
                 <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">수리자</th>
@@ -1340,25 +1341,20 @@ export default function App() {
                     <td className="px-6 py-4 text-sm text-slate-600">{repair.location}</td>
                     <td className="px-6 py-4 text-sm text-slate-600">{repair.applicant}</td>
                     <td className="px-6 py-4 text-center">
-                      {repairListMode === 'active' ? (
-                        <button
-                          onClick={() => handleToggleRepair(repair, true)}
-                          disabled={completingRepairId === repair.id}
-                          className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-50 transition-colors"
-                        >
-                          <CheckCircle2 size={14} />
-                          {completingRepairId === repair.id ? '처리 중' : '완료처리'}
-                        </button>
-                      ) : (
-                        <button
-                          onClick={() => handleToggleRepair(repair, false)}
-                          disabled={completingRepairId === repair.id}
-                          className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-50 transition-colors"
-                        >
-                          <RotateCcw size={14} />
-                          {completingRepairId === repair.id ? '처리 중' : '완료 취소'}
-                        </button>
-                      )}
+                      {/* 체크하면 완료된 기자재 수리건으로, 체크를 풀면 신청 현황으로 */}
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={repair.is_completed}
+                        onClick={() => handleToggleRepair(repair, !repair.is_completed)}
+                        disabled={completingRepairId === repair.id}
+                        title={repair.is_completed ? '체크를 풀면 신청 현황으로 돌아갑니다' : '체크하면 완료된 기자재 수리건으로 이동합니다'}
+                        className={`p-1 rounded-md transition-colors disabled:opacity-40 ${
+                          repair.is_completed ? 'text-green-600 hover:bg-green-50' : 'text-slate-300 hover:text-slate-400 hover:bg-slate-100'
+                        }`}
+                      >
+                        {repair.is_completed ? <CheckSquare size={22} /> : <Square size={22} />}
+                      </button>
                     </td>
                     <td className="px-6 py-4 text-right">
                       <button 
