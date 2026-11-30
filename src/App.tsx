@@ -2166,7 +2166,7 @@ export default function App() {
                       animate={{ opacity: 1 }}
                       transition={{ delay: idx * 0.05 }}
                       key={idx} 
-                      className="grid grid-cols-12 gap-4 p-5 hover:bg-slate-50 transition-colors"
+                      className="grid grid-cols-12 gap-4 px-5 py-3 hover:bg-slate-50 transition-colors"
                     >
                       <div className="col-span-4 px-4 font-bold text-[#0f172a]">{formattedDate}</div>
                       <div className="col-span-8 px-4 font-medium text-[#334155]">{item.EVENT_NM}</div>
