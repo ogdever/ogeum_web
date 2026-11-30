@@ -533,7 +533,7 @@ export default function App() {
 
         return `
           <section class="print-section">
-            <h2>${escapeHtml(date.replace(/-/g, '.'))}</h2>
+            <h2>${escapeHtml(date.replace(/-/g, '.'))}(${['일', '월', '화', '수', '목', '금', '토'][new Date(`${date}T00:00:00`).getDay()] ?? ''})</h2>
             <table>
               <colgroup>
                 <col class="dept-col" />
@@ -2057,7 +2057,10 @@ export default function App() {
               ) : (
                 academicSchedules.map((item, idx) => {
                   const dateStr = item.AA_YMD;
-                  const formattedDate = `${dateStr.slice(0, 4)}-${dateStr.slice(4, 6)}-${dateStr.slice(6, 8)}`;
+                  const academicDay = ['일', '월', '화', '수', '목', '금', '토'][
+                    new Date(Number(dateStr.slice(0, 4)), Number(dateStr.slice(4, 6)) - 1, Number(dateStr.slice(6, 8))).getDay()
+                  ];
+                  const formattedDate = `${dateStr.slice(0, 4)}-${dateStr.slice(4, 6)}-${dateStr.slice(6, 8)}(${academicDay})`;
                   return (
                     <motion.div 
                       initial={{ opacity: 0 }}

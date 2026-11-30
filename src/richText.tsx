@@ -58,32 +58,52 @@ const normalizeColor = (raw: string | null | undefined): string | null => {
 
 const isBoldWeight = (weight: string) => weight === 'bold' || weight === 'bolder' || Number(weight) >= 600;
 
+type SanitizeOptions = {
+  /** 붙여넣기한 외부 HTML: 소스 코드의 줄바꿈/들여쓰기 공백을 일반 웹페이지처럼 정리 */
+  collapseWhitespace?: boolean;
+};
+
+const DROP_TAGS = ['script', 'style', 'iframe', 'object', 'embed', 'template', 'noscript', 'head', 'title', 'meta', 'link', 'xml'];
+const BLOCK_TAGS = ['div', 'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'tr', 'blockquote', 'pre'];
+
 /** 허용된 서식만 남기고 새 노드로 재구성 */
-const sanitizeChildren = (source: Node, doc: Document, target: Node) => {
+const sanitizeChildren = (source: Node, doc: Document, target: Node, opts: SanitizeOptions) => {
   source.childNodes.forEach((child) => {
-    const cleaned = sanitizeNode(child, doc);
+    const cleaned = sanitizeNode(child, doc, opts);
     if (cleaned) target.appendChild(cleaned);
   });
 };
 
-const sanitizeNode = (node: Node, doc: Document): Node | null => {
+const sanitizeNode = (node: Node, doc: Document, opts: SanitizeOptions): Node | null => {
   if (node.nodeType === Node.TEXT_NODE) {
-    return doc.createTextNode(node.textContent || '');
+    const raw = node.textContent || '';
+    if (!opts.collapseWhitespace) return doc.createTextNode(raw);
+    // 태그 사이의 서식용 공백(줄바꿈 포함)은 제거, 나머지 연속 공백은 한 칸으로
+    if (/^[\s]*$/.test(raw) && /[\r\n]/.test(raw)) return null;
+    return doc.createTextNode(raw.replace(/[\t\n\r\f ]+/g, ' '));
   }
   if (node.nodeType !== Node.ELEMENT_NODE) return null;
 
   const el = node as HTMLElement;
   const tag = el.tagName.toLowerCase();
 
-  if (['script', 'style', 'iframe', 'object', 'embed', 'template', 'noscript'].includes(tag)) {
+  if (DROP_TAGS.includes(tag)) {
     return null;
   }
   if (tag === 'br') return doc.createElement('br');
 
-  if (tag === 'div' || tag === 'p') {
+  if (BLOCK_TAGS.includes(tag)) {
     const div = doc.createElement('div');
-    sanitizeChildren(el, doc, div);
+    sanitizeChildren(el, doc, div, opts);
     return div;
+  }
+
+  // 표의 칸: 내용 뒤에 공백을 넣어 칸끼리 붙지 않게
+  if (tag === 'td' || tag === 'th') {
+    const fragment = doc.createDocumentFragment();
+    sanitizeChildren(el, doc, fragment, opts);
+    fragment.appendChild(doc.createTextNode(' '));
+    return fragment;
   }
 
   // 공통: 굵게/밑줄/색상 판정 (b/strong/u 태그, font color, style 속성)
@@ -99,7 +119,7 @@ const sanitizeNode = (node: Node, doc: Document): Node | null => {
   }
 
   let content: Node = doc.createDocumentFragment();
-  sanitizeChildren(el, doc, content);
+  sanitizeChildren(el, doc, content, opts);
 
   // 밑줄을 색상 안쪽에 두어 밑줄 색이 글자색을 따라가게 함
   if (underline) {
@@ -130,12 +150,25 @@ const sanitizeNode = (node: Node, doc: Document): Node | null => {
   return content;
 };
 
-const parseAndSanitize = (html: string) => {
+const parseAndSanitize = (html: string, opts: SanitizeOptions = {}) => {
   const parsed = new DOMParser().parseFromString(`<!doctype html><body>${html}</body>`, 'text/html');
   const out = document.implementation.createHTMLDocument('');
   const root = out.createElement('div');
-  sanitizeChildren(parsed.body, out, root);
+  sanitizeChildren(parsed.body, out, root, opts);
   return root;
+};
+
+/**
+ * 클립보드 HTML → 편집기에 넣을 안전한 HTML.
+ * 허용 서식(굵게/밑줄/4색)이 하나도 없으면 null (호출 측에서 일반 텍스트로 붙여넣기)
+ */
+export const sanitizePastedHtml = (html: string): string | null => {
+  // 이 앱처럼 줄바꿈을 그대로 보여주는(pre-wrap) 곳에서 복사한 경우에만 줄바꿈 문자를 유지
+  const preserveNewlines = /white-space\s*:\s*pre/i.test(html);
+  const root = parseAndSanitize(html, { collapseWhitespace: !preserveNewlines });
+  if (!(root.textContent || '').trim()) return null;
+  if (!root.querySelector('b, u, span')) return null;
+  return root.innerHTML;
 };
 
 /** 저장된 본문 → 화면에 넣을 안전한 HTML (기존 일반 텍스트도 처리) */
@@ -216,10 +249,16 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({ value, onChange,
     emit();
   };
 
+  // 붙여넣기: 굵게/밑줄/4가지 색만 유지하고 나머지 서식은 제거 (Ctrl+Shift+V는 글자만)
   const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
     e.preventDefault();
-    const text = e.clipboardData.getData('text/plain');
-    document.execCommand('insertText', false, text);
+    const html = e.clipboardData.getData('text/html');
+    const safeHtml = html ? sanitizePastedHtml(html) : null;
+    if (safeHtml) {
+      document.execCommand('insertHTML', false, safeHtml);
+    } else {
+      document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
+    }
     emit();
   };
 
