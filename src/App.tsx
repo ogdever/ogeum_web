@@ -1555,7 +1555,15 @@ export default function App() {
                           <br />
                           첨부불가
                         </>
-                      ) : '첨부파일 (최대 3개, 각 3MB)'}
+                      ) : (
+                        <span className="leading-snug">
+                          첨부파일
+                          <br />
+                          (최대 3개
+                          <br />
+                          각 3MB)
+                        </span>
+                      )}
                     </div>
                   </label>
                   <button
