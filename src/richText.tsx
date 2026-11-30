@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Bold, Underline } from 'lucide-react';
 
 /**
- * 본문 서식(굵게 + 밑줄 + 4가지 색상) 지원
+ * 본문 서식(굵게, 밑줄, 색상, 웹 링크) 지원
  *
  * 저장 형식: 허용된 태그만 담은 HTML 문자열 (서식이 없으면 일반 텍스트 그대로 저장)
  *   - <b>        : 굵게
@@ -28,7 +28,52 @@ const ALLOWED_COLOR_HEXES = new Set(
   RICH_TEXT_COLORS.map((c) => c.hex).filter((hex): hex is string => Boolean(hex)),
 );
 
-const RICH_TAG_PATTERN = /<\/?(b|strong|u|br|div|p|span|font)(\s[^>]*)?\/?>/i;
+const RICH_TAG_PATTERN = /<\/?(a|b|strong|u|br|div|p|span|font)(\s[^>]*)?\/?>/i;
+
+function webHref(raw: string): string | null {
+  if (!/^(?:https?:\/\/|www\.)/i.test(raw) || /[\s\\\u0000-\u001f\u007f]/u.test(raw)) return null;
+  try {
+    const url = new URL(/^www\./i.test(raw) ? 'https://' + raw : raw);
+    return url.hostname && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function webAnchor(doc: Document, href: string) {
+  const anchor = doc.createElement('a');
+  anchor.href = href;
+  anchor.target = '_blank';
+  anchor.rel = 'noopener noreferrer';
+  return anchor;
+}
+
+type TextLink = { range: Range; href: string };
+
+function findTextLinks(root: HTMLElement): TextLink[] {
+  const doc = root.ownerDocument;
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const links: TextLink[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.parentElement?.closest('a')) continue;
+    const text = node.textContent || '';
+    for (const match of text.matchAll(/(?:https?:\/\/|\bwww\.)[^\s<>"“”‘’]+/gi)) {
+      let label = match[0].replace(/[.,;:!?'"。，、！？…]+$/u, '');
+      // 주소 자체에 들어 있는 괄호는 유지하고, 주소를 감싼 괄호만 제외한다.
+      for (const [open, close] of [['(', ')'], ['[', ']'], ['{', '}']]) {
+        let extra = label.split(close).length - label.split(open).length;
+        while (extra-- > 0 && label.endsWith(close)) label = label.slice(0, -1);
+      }
+      const href = webHref(label);
+      if (!href) continue;
+      const range = doc.createRange();
+      range.setStart(node, match.index!);
+      range.setEnd(node, match.index! + label.length);
+      links.push({ range, href });
+    }
+  }
+  return links;
+}
 
 const escapeHtml = (value: string) =>
   value
@@ -147,6 +192,14 @@ const sanitizeNode = (node: Node, doc: Document, opts: SanitizeOptions): Node | 
     b.appendChild(content);
     content = b;
   }
+  if (tag === 'a') {
+    const href = webHref((el.getAttribute('href') || '').trim());
+    if (href) {
+      const anchor = webAnchor(doc, href);
+      anchor.appendChild(content);
+      return anchor;
+    }
+  }
   return content;
 };
 
@@ -160,24 +213,30 @@ const parseAndSanitize = (html: string, opts: SanitizeOptions = {}) => {
 
 /**
  * 클립보드 HTML → 편집기에 넣을 안전한 HTML.
- * 허용 서식(굵게/밑줄/4색)이 하나도 없으면 null (호출 측에서 일반 텍스트로 붙여넣기)
+ * 허용 서식이나 웹 링크가 없으면 일반 텍스트 붙여넣기를 사용한다.
  */
 export const sanitizePastedHtml = (html: string): string | null => {
   // 이 앱처럼 줄바꿈을 그대로 보여주는(pre-wrap) 곳에서 복사한 경우에만 줄바꿈 문자를 유지
   const preserveNewlines = /white-space\s*:\s*pre/i.test(html);
   const root = parseAndSanitize(html, { collapseWhitespace: !preserveNewlines });
   if (!(root.textContent || '').trim()) return null;
-  if (!root.querySelector('b, u, span')) return null;
+  if (!root.querySelector('a, b, u, span')) return null;
   return root.innerHTML;
 };
 
 /** 저장된 본문 → 화면에 넣을 안전한 HTML (기존 일반 텍스트도 처리) */
-export const contentToHtml = (content: string | null | undefined): string => {
+export const contentToHtml = (content: string | null | undefined, linkify = true): string => {
   if (!content) return '';
-  if (!RICH_TAG_PATTERN.test(content)) {
-    return escapeHtml(content).replace(/\n/g, '<br>');
+  const isRich = RICH_TAG_PATTERN.test(content);
+  const html = isRich ? content : escapeHtml(content).replace(/\n/g, '<br>');
+  if (!isRich && (!linkify || !/(?:https?:\/\/|www\.)/i.test(content))) return html;
+  const root = parseAndSanitize(html);
+  if (linkify) {
+    for (const { range, href } of findTextLinks(root).reverse()) {
+      range.surroundContents(webAnchor(root.ownerDocument, href));
+    }
   }
-  return parseAndSanitize(content).innerHTML;
+  return root.innerHTML;
 };
 
 /** 저장된 본문 → 서식 없는 일반 텍스트 (엑셀 등 내보내기용, 줄바꿈 유지) */
@@ -230,7 +289,7 @@ export const RichContent: React.FC<{ content: string | null | undefined; classNa
   className,
 }) => (
   <div
-    className={`whitespace-pre-wrap break-words ${className || ''}`}
+    className={`schedule-body whitespace-pre-wrap break-words ${className || ''}`}
     dangerouslySetInnerHTML={{ __html: contentToHtml(content) }}
   />
 );
@@ -245,14 +304,34 @@ type RichTextEditorProps = {
 /** 드래그 후 굵게/색상 적용이 가능한 본문 입력기 */
 export const RichTextEditor: React.FC<RichTextEditorProps> = ({ value, onChange, placeholder, className }) => {
   const editorRef = useRef<HTMLDivElement>(null);
+  const textLinks = useRef<TextLink[]>([]);
   const lastEmitted = useRef<string | null>(null);
   const [isEmpty, setIsEmpty] = useState(!value);
+
+  // 입력 중인 DOM을 교체하지 않아 한글 조합, 선택 영역, 실행 취소를 유지한다.
+  const refreshLinks = (el: HTMLDivElement) => {
+    const highlights = window.CSS?.highlights;
+    const highlight = highlights?.get('schedule-links');
+    for (const { range } of textLinks.current) highlight?.delete(range);
+    textLinks.current = findTextLinks(el);
+    if (!highlights || !textLinks.current.length) return;
+    const next = highlight ?? new Highlight();
+    for (const { range } of textLinks.current) next.add(range);
+    if (!highlight) highlights.set('schedule-links', next);
+  };
+
+  useEffect(() => () => {
+    const highlight = window.CSS?.highlights?.get('schedule-links');
+    for (const { range } of textLinks.current) highlight?.delete(range);
+    lastEmitted.current = null;
+  }, []);
 
   // 외부에서 값이 바뀐 경우(부서 전환, 초기화 등)에만 편집기 내용을 교체
   useEffect(() => {
     const el = editorRef.current;
     if (!el || value === lastEmitted.current) return;
-    el.innerHTML = contentToHtml(value);
+    el.innerHTML = contentToHtml(value, false);
+    refreshLinks(el);
     lastEmitted.current = value;
     setIsEmpty(!value);
   }, [value]);
@@ -260,6 +339,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({ value, onChange,
   const emit = () => {
     const el = editorRef.current;
     if (!el) return;
+    refreshLinks(el);
     const next = normalizeEditorHtml(el.innerHTML);
     lastEmitted.current = next;
     setIsEmpty(!next);
@@ -284,7 +364,23 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({ value, onChange,
     emit();
   };
 
-  // 붙여넣기: 굵게/밑줄/4가지 색만 유지하고 나머지 서식은 제거 (Ctrl+Shift+V는 글자만)
+  const linkAtPointer = (event: React.MouseEvent<HTMLDivElement>) => {
+    const anchor = (event.target as HTMLElement).closest('a');
+    if (anchor) return webHref(anchor.href);
+    const { clientX: x, clientY: y } = event;
+    return textLinks.current.find(({ range }: TextLink) => Array.from(range.getClientRects()).some(
+      rect => x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom,
+    ))?.href;
+  };
+
+  const openEditorLink = (event: React.MouseEvent<HTMLDivElement>) => {
+    const href = linkAtPointer(event);
+    if (!href) return;
+    event.preventDefault();
+    if (window.getSelection()?.isCollapsed) window.open(href, '_blank', 'noopener,noreferrer');
+  };
+
+  // 붙여넣기: 허용 서식과 웹 링크를 유지한다 (Ctrl+Shift+V는 글자만).
   const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
     e.preventDefault();
     const html = e.clipboardData.getData('text/html');
@@ -344,7 +440,9 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({ value, onChange,
           onInput={emit}
           onBlur={emit}
           onPaste={handlePaste}
-          className="w-full h-64 p-4 overflow-y-auto outline-none text-lg leading-relaxed whitespace-pre-wrap break-words"
+          onClick={openEditorLink}
+          onMouseMove={event => { event.currentTarget.style.cursor = linkAtPointer(event) ? 'pointer' : 'text'; }}
+          className="schedule-body w-full h-64 p-4 overflow-y-auto outline-none text-lg leading-relaxed whitespace-pre-wrap break-words"
           style={{ color: DEFAULT_TEXT_COLOR }}
         />
       </div>
