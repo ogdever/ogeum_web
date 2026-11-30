@@ -1173,7 +1173,7 @@ export default function App() {
   const renderHeader = (title: string, onBack?: () => void) => (
     // 화면 전체 폭 흰색 헤더 바 (부모 컨테이너 폭을 벗어나 화면 양 끝까지 확장, 페이지 상단에 밀착)
     <header className="sticky top-0 z-50 mb-8 -mt-4 md:-mt-8 w-screen ml-[calc(50%-50vw)] bg-white/95 backdrop-blur-sm border-b border-[#e2e8f0]">
-     <div className="max-w-7xl mx-auto px-4 md:px-7 py-3 flex flex-col md:flex-row items-center justify-between gap-4">
+     <div className="max-w-[1700px] mx-auto px-4 md:px-7 py-3 flex flex-col md:flex-row items-center justify-between gap-4">
       <div className="flex items-center gap-4">
         {onBack && (
           <button 
@@ -2364,7 +2364,8 @@ export default function App() {
 
   return (
     <div className="min-h-screen overflow-x-clip bg-[#f8fafc] text-[#1e293b] font-sans p-4 md:p-8 flex flex-col">
-      <div className="max-w-7xl mx-auto flex-1 w-full min-w-0">
+      {/* 메인 화면은 넓은 레이아웃 (최대 1720px) — INFO 패널 텍스트가 줄바꿈되지 않도록 */}
+      <div className="max-w-[1720px] mx-auto flex-1 w-full min-w-0">
         {renderHeader('OGEUM NEST')}
 
         {/* 비율: 캘린더 11 : 일정 38 : INFO 7 (약 20% : 68% : 12%) */}
