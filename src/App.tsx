@@ -95,8 +95,19 @@ const escapeHtml = (value: string) =>
 
 const STUDENT_COUNT_DEPT_CODE = '015';
 
+// 로고 옆 달리는 캐릭터: 페이지를 새로 열 때(새로고침 포함) 한 번만 재생.
+// 재생이 끝난 뒤에는 메뉴를 오가도 마지막 장면(정지 이미지)만 보여준다.
+const RUN_GIF_DURATION_MS = 12 * 140 + 200; // 12프레임 × 0.14초 + 여유
+let runGifPlayedThisLoad = false;
+
 export default function App() {
   const [isEntryUnlocked, setIsEntryUnlocked] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      runGifPlayedThisLoad = true;
+    }, RUN_GIF_DURATION_MS);
+    return () => clearTimeout(timer);
+  }, []);
   const [view, setView] = useState<'main' | 'admin' | 'repair' | 'broadcast' | 'timetable' | 'letters' | 'meal' | 'academic'>('main');
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
   const [adminId, setAdminId] = useState("");
@@ -1222,7 +1233,7 @@ export default function App() {
         {/* 로고 옆 달리는 캐릭터 (메인 화면에만 표시, 장식용, '애니메이션 줄이기' 설정 사용자에게는 숨김) */}
         {view === 'main' && (
           <img
-            src="/run.gif"
+            src={runGifPlayedThisLoad ? '/run-end.png' : '/run.gif'}
             alt=""
             aria-hidden="true"
             draggable={false}
