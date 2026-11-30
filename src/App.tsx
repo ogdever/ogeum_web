@@ -28,6 +28,7 @@ import {
   Square,
   MapPin,
   User,
+  Users,
   Wrench,
   MessageSquare
 } from 'lucide-react';
@@ -1170,7 +1171,9 @@ export default function App() {
   };
 
   const renderHeader = (title: string, onBack?: () => void) => (
-    <header className="sticky top-0 z-50 mb-8 flex flex-col md:flex-row items-center justify-between gap-4 bg-[#f8fafc]/95 backdrop-blur-sm py-3 border-b border-[#e2e8f0]">
+    // 화면 전체 폭 흰색 헤더 바 (부모 컨테이너 폭을 벗어나 화면 양 끝까지 확장, 페이지 상단에 밀착)
+    <header className="sticky top-0 z-50 mb-8 -mt-4 md:-mt-8 w-screen ml-[calc(50%-50vw)] bg-white/95 backdrop-blur-sm border-b border-[#e2e8f0]">
+     <div className="max-w-7xl mx-auto px-4 md:px-7 py-3 flex flex-col md:flex-row items-center justify-between gap-4">
       <div className="flex items-center gap-4">
         {onBack && (
           <button 
@@ -1192,8 +1195,11 @@ export default function App() {
           </h1>
         </div>
       </div>
-      <div className="flex flex-col sm:flex-row items-center gap-4 md:gap-6">
-        <nav className="flex items-center gap-3 md:gap-6 text-xs md:text-sm font-bold text-[#64748b] whitespace-nowrap">
+      <div className="flex flex-col sm:flex-row items-center gap-4 md:gap-6 max-w-full min-w-0">
+        <nav className="flex items-center gap-3 md:gap-6 text-xs md:text-sm font-bold text-[#64748b] whitespace-nowrap max-w-full overflow-x-auto">
+
+          <button onClick={() => setView('main')} className={`hover:text-[#0f172a] transition-colors whitespace-nowrap ${view === 'main' ? 'text-[#3b82f6]' : ''}`}>홈</button>
+          <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
           <button onClick={() => setView('repair')} className={`hover:text-[#0f172a] transition-colors whitespace-nowrap ${view === 'repair' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>기자재 수리신청</button>
           <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
           <button
@@ -1219,12 +1225,13 @@ export default function App() {
           <span className="font-medium">{formatDate(new Date())}</span>
         </div>
       </div>
+     </div>
     </header>
   );
 
   const renderEmptyPage = (title: string) => (
-    <div className="min-h-screen bg-[#f8fafc] text-[#1e293b] font-sans p-4 md:p-8 flex flex-col">
-      <div className="max-w-7xl mx-auto flex-1 w-full">
+    <div className="min-h-screen overflow-x-clip bg-[#f8fafc] text-[#1e293b] font-sans p-4 md:p-8 flex flex-col">
+      <div className="max-w-7xl mx-auto flex-1 w-full min-w-0">
         {renderHeader('OGEUM NEST', () => setView('main'))}
         <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] min-h-[600px] flex flex-col items-center justify-center p-12">
           <div className="bg-slate-50 p-8 rounded-full mb-6">
@@ -1938,8 +1945,8 @@ export default function App() {
   );
 
   if (view === 'repair') return (
-    <div className="min-h-screen bg-[#f8fafc] text-[#1e293b] font-sans p-4 md:p-8 flex flex-col">
-      <div className="max-w-7xl mx-auto flex-1 w-full">
+    <div className="min-h-screen overflow-x-clip bg-[#f8fafc] text-[#1e293b] font-sans p-4 md:p-8 flex flex-col">
+      <div className="max-w-7xl mx-auto flex-1 w-full min-w-0">
         {renderHeader('OGEUM NEST', () => setView('main'))}
         {renderRepairView()}
       </div>
@@ -1967,8 +1974,8 @@ export default function App() {
   
   if (view === 'academic') {
     return (
-      <div className="min-h-screen bg-[#f8fafc] text-[#1e293b] font-sans p-4 md:p-8 flex flex-col">
-        <div className="max-w-7xl mx-auto flex-1 w-full">
+      <div className="min-h-screen overflow-x-clip bg-[#f8fafc] text-[#1e293b] font-sans p-4 md:p-8 flex flex-col">
+        <div className="max-w-7xl mx-auto flex-1 w-full min-w-0">
           {renderHeader('OGEUM NEST', () => setView('main'))}
           
           <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] p-8 mb-8">
@@ -2056,8 +2063,8 @@ export default function App() {
 
   if (view === 'meal') {
     return (
-      <div className="min-h-screen bg-[#f8fafc] text-[#1e293b] font-sans p-4 md:p-8 flex flex-col">
-        <div className="max-w-7xl mx-auto flex-1 w-full">
+      <div className="min-h-screen overflow-x-clip bg-[#f8fafc] text-[#1e293b] font-sans p-4 md:p-8 flex flex-col">
+        <div className="max-w-7xl mx-auto flex-1 w-full min-w-0">
           {renderHeader('OGEUM NEST', () => setView('main'))}
           
           <div className="mb-8 flex items-end justify-between">
@@ -2142,7 +2149,7 @@ export default function App() {
 
   if (view === 'admin') {
     return (
-      <div className="min-h-screen bg-[#f8fafc] text-[#1e293b] font-sans p-4 md:p-8">
+      <div className="min-h-screen overflow-x-clip bg-[#f8fafc] text-[#1e293b] font-sans p-4 md:p-8">
         <div className="max-w-4xl mx-auto">
           <header className="mb-8 flex items-center justify-between">
             <div className="flex items-center gap-4">
@@ -2356,12 +2363,12 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-[#1e293b] font-sans p-4 md:p-8 flex flex-col">
-      <div className="max-w-7xl mx-auto flex-1 w-full">
+    <div className="min-h-screen overflow-x-clip bg-[#f8fafc] text-[#1e293b] font-sans p-4 md:p-8 flex flex-col">
+      <div className="max-w-7xl mx-auto flex-1 w-full min-w-0">
         {renderHeader('OGEUM NEST')}
 
-        {/* 비율: 캘린더 8 : 일정 22 : INFO 6 (기존 4:6:2 에서 캘린더를 2/3로 축소, 줄어든 만큼 일정 패널 확장) */}
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,8fr)_minmax(0,22fr)_minmax(0,6fr)] gap-8">
+        {/* 비율: 캘린더 11 : 일정 38 : INFO 7 (약 20% : 68% : 12%) */}
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,11fr)_minmax(0,38fr)_minmax(0,7fr)] gap-8">
           {/* Left: Calendar */}
           <div>
             <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] overflow-hidden">
@@ -2412,20 +2419,20 @@ export default function App() {
               </div>
             </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-2">
+            <div className="mt-4 grid grid-cols-3 gap-3">
               <button
                 onClick={handleOpenPasswordModal}
-                className="bg-[#0f172a] text-white py-3 rounded-xl text-sm font-bold whitespace-nowrap hover:bg-[#1e293b] transition-all shadow-lg shadow-slate-200 flex items-center justify-center gap-1.5 group"
+                className="col-span-2 bg-[#0f172a] text-white py-3 rounded-xl text-sm font-bold whitespace-nowrap hover:bg-[#1e293b] transition-all shadow-lg shadow-slate-200 flex items-center justify-center gap-1.5 group"
               >
                 <Edit3 size={16} className="group-hover:scale-110 transition-transform" />
                 입력 / 수정
               </button>
               <button
                 onClick={handleOpenSchedulePrintModal}
-                className="bg-white text-[#0f172a] py-3 rounded-xl text-sm font-bold whitespace-nowrap border border-[#cbd5e1] hover:bg-slate-50 transition-all flex items-center justify-center gap-1.5"
+                className="col-span-1 bg-white text-[#0f172a] py-3 rounded-xl text-sm font-bold whitespace-nowrap border-2 border-[#0f172a] hover:bg-slate-50 transition-all flex items-center justify-center gap-1.5"
               >
                 <Printer size={16} />
-                알림장 출력
+                출력
               </button>
             </div>
 
@@ -2548,7 +2555,8 @@ export default function App() {
 
           <div>
             <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] min-h-[500px] flex flex-col overflow-hidden">
-              <div className="p-4 border-b border-[#e2e8f0] bg-[#f8fafc]">
+              <div className="p-4 border-b border-[#e2e8f0] bg-[#f8fafc] flex items-center gap-2">
+                <Users size={18} className="text-[#3b82f6]" />
                 <h3 className="text-sm font-bold text-[#0f172a]">INFO</h3>
               </div>
               <div className="flex-1 p-4 overflow-y-auto">
