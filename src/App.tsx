@@ -1336,11 +1336,11 @@ export default function App() {
               ) : (
                 pagedRepairs.map((repair) => (
                   <tr key={repair.id} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="px-6 py-4 text-sm text-slate-600 font-medium">{repair.date.replace(/-/g, '.')}</td>
-                    <td className="px-6 py-4 text-sm text-slate-900 font-bold">{repair.content}</td>
-                    <td className="px-6 py-4 text-sm text-slate-600">{repair.location}</td>
-                    <td className="px-6 py-4 text-sm text-slate-600">{repair.applicant}</td>
-                    <td className="px-6 py-4 text-center">
+                    <td className="px-6 py-1.5 text-sm text-slate-600 font-medium">{repair.date.replace(/-/g, '.')}</td>
+                    <td className="px-6 py-1.5 text-sm text-slate-900 font-bold">{repair.content}</td>
+                    <td className="px-6 py-1.5 text-sm text-slate-600">{repair.location}</td>
+                    <td className="px-6 py-1.5 text-sm text-slate-600">{repair.applicant}</td>
+                    <td className="px-6 py-1.5 text-center">
                       {/* 체크하면 완료된 기자재 수리건으로, 체크를 풀면 신청 현황으로 */}
                       <button
                         type="button"
@@ -1356,21 +1356,21 @@ export default function App() {
                         {repair.is_completed ? <CheckSquare size={22} /> : <Square size={22} />}
                       </button>
                     </td>
-                    <td className="px-6 py-4 text-right">
+                    <td className="px-6 py-1.5 text-right">
                       <button 
                         onClick={() => {
                           setRepairEditData(repair);
                           setIsRepairModalOpen(true);
                         }}
-                        className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                        className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                       >
                         <Edit3 size={18} />
                       </button>
                     </td>
-                    <td className="px-6 py-4 text-right">
+                    <td className="px-6 py-1.5 text-right">
                       <button
                         onClick={() => handleOpenRepairerModal(repair)}
-                        className={`p-2 rounded-lg transition-colors ${repair.repairer_note ? 'text-emerald-600 hover:bg-emerald-50' : 'text-slate-400 hover:bg-slate-100'}`}
+                        className={`p-1.5 rounded-lg transition-colors ${repair.repairer_note ? 'text-emerald-600 hover:bg-emerald-50' : 'text-slate-400 hover:bg-slate-100'}`}
                         title={repair.repairer_note ? '수리자 내용 수정' : '수리자 내용 입력'}
                       >
                         <MessageSquare size={18} />
