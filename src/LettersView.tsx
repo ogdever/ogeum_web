@@ -253,13 +253,13 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
         '번호(3자리)': formatNo(r.letter_no),
         발행일: formatDate(r.issue_date),
         제목: r.title,
-        '종이 인쇄': r.print_grades ? r.print_grades.split(',').join(', ') : '',
         '설문유/무': r.has_survey ? '유' : '무',
+        '종이 인쇄': r.print_grades ? r.print_grades.split(',').join(', ') : '',
         발행인: r.publisher,
         완료여부: r.is_completed ? '완료' : '진행 중',
       }));
       const worksheet = XLSX.utils.json_to_sheet(rows);
-      worksheet['!cols'] = [{ wch: 8 }, { wch: 10 }, { wch: 16 }, { wch: 60 }, { wch: 18 }, { wch: 10 }, { wch: 12 }, { wch: 10 }];
+      worksheet['!cols'] = [{ wch: 8 }, { wch: 10 }, { wch: 16 }, { wch: 60 }, { wch: 10 }, { wch: 18 }, { wch: 12 }, { wch: 10 }];
       const workbook = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(workbook, worksheet, '가정통신문');
       XLSX.writeFile(workbook, `가정통신문_${todayString().replace(/-/g, '')}.xlsx`);
@@ -310,8 +310,8 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
                   <th className="w-[100px] px-3 py-3 text-xs font-bold text-slate-500 text-center">번호(3자리)</th>
                   <th className="w-[150px] px-3 py-3 text-xs font-bold text-slate-500">발행일</th>
                   <th className="px-3 py-3 text-xs font-bold text-slate-500">제목</th>
-                  <th className="w-[150px] px-3 py-3 text-xs font-bold text-slate-500 text-center">종이 인쇄</th>
                   <th className="w-[100px] px-3 py-3 text-xs font-bold text-slate-500 text-center">설문유/무</th>
+                  <th className="w-[150px] px-3 py-3 text-xs font-bold text-slate-500 text-center">종이 인쇄</th>
                   <th className="w-[110px] px-3 py-3 text-xs font-bold text-slate-500">발행인</th>
                   <th className="w-[130px] px-4 py-3 text-xs font-bold text-slate-500 text-center">
                     {listMode === 'active' ? '완료처리' : '완료 취소'}
@@ -325,13 +325,6 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
                     <td className="px-3 py-3 text-sm text-center font-bold text-[#0f172a] tabular-nums">{formatNo(item.letter_no)}</td>
                     <td className="px-3 py-3 text-sm whitespace-nowrap">{formatDate(item.issue_date)}</td>
                     <td className="px-3 py-3 text-sm font-semibold text-slate-900 truncate">{item.title}</td>
-                    <td className="px-3 py-3 text-sm text-center truncate">
-                      {item.print_grades ? (
-                        <span className="text-[#1d4ed8] font-semibold">{formatPrintGrades(item.print_grades)}</span>
-                      ) : (
-                        <span className="text-slate-300">-</span>
-                      )}
-                    </td>
                     <td className="px-3 py-3 text-center">
                       <span
                         className={`inline-block min-w-[32px] px-2 py-0.5 rounded-md text-xs font-bold ${
@@ -340,6 +333,13 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
                       >
                         {item.has_survey ? '유' : '무'}
                       </span>
+                    </td>
+                    <td className="px-3 py-3 text-sm text-center truncate">
+                      {item.print_grades ? (
+                        <span className="text-[#1d4ed8] font-semibold">{formatPrintGrades(item.print_grades)}</span>
+                      ) : (
+                        <span className="text-slate-300">-</span>
+                      )}
                     </td>
                     <td className="px-3 py-3 text-sm truncate">{item.publisher}</td>
                     <td className="px-4 py-2 text-center" onClick={(e) => e.stopPropagation()}>

@@ -29,8 +29,9 @@ import {
   Download,
   Printer,
   School,
-  CheckSquare,
-  Square,
+  CheckCircle2,
+  RotateCcw,
+  ArrowLeft,
   MapPin,
   User,
   Users,
@@ -113,6 +114,9 @@ export default function App() {
   const [repairerTarget, setRepairerTarget] = useState<RepairEntry | null>(null);
   const [repairerNoteInput, setRepairerNoteInput] = useState("");
   const [isSavingRepairerNote, setIsSavingRepairerNote] = useState(false);
+  const [repairListMode, setRepairListMode] = useState<'active' | 'completed'>('active');
+  const [repairPage, setRepairPage] = useState(1);
+  const [completingRepairId, setCompletingRepairId] = useState<number | null>(null);
   const [meals, setMeals] = useState<any[]>([]);
   const [academicSchedules, setAcademicSchedules] = useState<any[]>([]);
   const [isLoadingMeals, setIsLoadingMeals] = useState(false);
@@ -218,18 +222,29 @@ export default function App() {
     }
   }, [view]);
 
-  const handleToggleRepair = async (id: number, currentStatus: boolean) => {
+  // 완료처리 / 완료 취소 (확인 후 처리 → 진행 중 목록과 '완료된 기자재 수리건' 목록 사이 이동)
+  const handleToggleRepair = async (repair: RepairEntry, completed: boolean) => {
+    if (!repair.id) return;
+    const label = `${repair.date.replace(/-/g, '.')} 「${repair.content.slice(0, 30)}」`;
+    if (!window.confirm(completed ? `${label}을(를) 완료처리할까요?` : `${label}의 완료를 취소할까요?`)) return;
+    setCompletingRepairId(repair.id);
     try {
-      const res = await fetch(`/api/repairs/${id}/toggle`, {
+      const res = await fetch(`/api/repairs/${repair.id}/toggle`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ is_completed: !currentStatus })
+        body: JSON.stringify({ is_completed: completed })
       });
       if (res.ok) {
-        fetchRepairs();
+        await fetchRepairs();
+      } else {
+        const body = await res.json().catch(() => ({}));
+        alert("처리 실패: " + (body.error || `HTTP ${res.status}`));
       }
     } catch (err) {
       console.error("Failed to toggle repair", err);
+      alert("처리 중 오류가 발생했습니다. 네트워크 연결을 확인해 주세요.");
+    } finally {
+      setCompletingRepairId(null);
     }
   };
 
@@ -1256,6 +1271,18 @@ export default function App() {
     </div>
   );
 
+  const REPAIR_PAGE_SIZE = 15;
+  const activeRepairs = repairs.filter((r) => !r.is_completed);
+  const completedRepairs = repairs.filter((r) => r.is_completed);
+  const repairListItems = repairListMode === 'active' ? activeRepairs : completedRepairs;
+  const repairTotalPages = Math.max(1, Math.ceil(repairListItems.length / REPAIR_PAGE_SIZE));
+  const repairCurrentPage = Math.min(repairPage, repairTotalPages);
+  const pagedRepairs = repairListItems.slice((repairCurrentPage - 1) * REPAIR_PAGE_SIZE, repairCurrentPage * REPAIR_PAGE_SIZE);
+  const switchRepairMode = (mode: 'active' | 'completed') => {
+    setRepairListMode(mode);
+    setRepairPage(1);
+  };
+
   const renderRepairView = () => (
     <div className="max-w-6xl mx-auto px-4 py-8">
       <div className="bg-white rounded-3xl shadow-xl border border-[#e2e8f0] overflow-hidden">
@@ -1265,8 +1292,14 @@ export default function App() {
               <Wrench size={24} className="text-blue-400" />
             </div>
             <div>
-              <h2 className="text-xl font-bold whitespace-nowrap">기자재 수리신청 현황</h2>
-              <p className="text-xs text-slate-400 mt-1">학교 기자재 수리 신청 내역을 확인하고 관리합니다.</p>
+              <h2 className="text-xl font-bold whitespace-nowrap">
+                {repairListMode === 'active' ? '기자재 수리신청 현황' : '완료된 기자재 수리건'}
+              </h2>
+              <p className="text-xs text-slate-400 mt-1">
+                {repairListMode === 'active'
+                  ? '학교 기자재 수리 신청 내역을 확인하고 관리합니다. 수리가 끝난 항목은 [완료처리]를 누르세요.'
+                  : '완료처리된 수리건입니다. [완료 취소]를 누르면 신청 현황으로 돌아갑니다.'}
+              </p>
             </div>
           </div>
           <button 
@@ -1285,32 +1318,47 @@ export default function App() {
                 <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">내용</th>
                 <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">장소</th>
                 <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">신청자</th>
-                <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-center">완료여부</th>
+                <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-center">
+                  {repairListMode === 'active' ? '완료처리' : '완료 취소'}
+                </th>
                 <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">관리</th>
                 <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">수리자</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50">
-              {repairs.length === 0 ? (
+              {repairListItems.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-6 py-12 text-center text-slate-400 italic">
-                    신청된 수리 내역이 없습니다.
+                    {repairListMode === 'active' ? '신청된 수리 내역이 없습니다.' : '완료된 기자재 수리건이 없습니다.'}
                   </td>
                 </tr>
               ) : (
-                repairs.map((repair) => (
+                pagedRepairs.map((repair) => (
                   <tr key={repair.id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="px-6 py-4 text-sm text-slate-600 font-medium">{repair.date.replace(/-/g, '.')}</td>
                     <td className="px-6 py-4 text-sm text-slate-900 font-bold">{repair.content}</td>
                     <td className="px-6 py-4 text-sm text-slate-600">{repair.location}</td>
                     <td className="px-6 py-4 text-sm text-slate-600">{repair.applicant}</td>
                     <td className="px-6 py-4 text-center">
-                      <button 
-                        onClick={() => handleToggleRepair(repair.id!, repair.is_completed)}
-                        className={`p-1 rounded-md transition-colors ${repair.is_completed ? 'text-green-600 hover:bg-green-50' : 'text-slate-300 hover:bg-slate-100'}`}
-                      >
-                        {repair.is_completed ? <CheckSquare size={22} /> : <Square size={22} />}
-                      </button>
+                      {repairListMode === 'active' ? (
+                        <button
+                          onClick={() => handleToggleRepair(repair, true)}
+                          disabled={completingRepairId === repair.id}
+                          className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-50 transition-colors"
+                        >
+                          <CheckCircle2 size={14} />
+                          {completingRepairId === repair.id ? '처리 중' : '완료처리'}
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => handleToggleRepair(repair, false)}
+                          disabled={completingRepairId === repair.id}
+                          className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-50 transition-colors"
+                        >
+                          <RotateCcw size={14} />
+                          {completingRepairId === repair.id ? '처리 중' : '완료 취소'}
+                        </button>
+                      )}
                     </td>
                     <td className="px-6 py-4 text-right">
                       <button 
@@ -1339,8 +1387,55 @@ export default function App() {
           </table>
         </div>
 
+        {/* 페이지 이동 (15개씩) */}
+        {repairListItems.length > REPAIR_PAGE_SIZE && (
+          <div className="px-6 py-4 border-t border-slate-100 flex items-center justify-center gap-1">
+            <button
+              onClick={() => setRepairPage(Math.max(1, repairCurrentPage - 1))}
+              disabled={repairCurrentPage === 1}
+              className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30 transition-colors"
+              title="이전 페이지"
+            >
+              <ChevronLeft size={18} />
+            </button>
+            {Array.from({ length: repairTotalPages }, (_, n) => n + 1).map((n) => (
+              <button
+                key={n}
+                onClick={() => setRepairPage(n)}
+                className={`min-w-[36px] h-9 px-2 rounded-lg text-sm font-bold transition-colors ${
+                  n === repairCurrentPage ? 'bg-[#3b82f6] text-white' : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {n}
+              </button>
+            ))}
+            <button
+              onClick={() => setRepairPage(Math.min(repairTotalPages, repairCurrentPage + 1))}
+              disabled={repairCurrentPage === repairTotalPages}
+              className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30 transition-colors"
+              title="다음 페이지"
+            >
+              <ChevronRight size={18} />
+            </button>
+            <span className="ml-3 text-xs text-slate-400">
+              총 {repairListItems.length}건 · {repairCurrentPage}/{repairTotalPages} 페이지
+            </span>
+          </div>
+        )}
+
         <div className="p-6 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-center gap-3">
-          <button 
+          {repairListMode === 'completed' ? (
+            <button
+              onClick={() => switchRepairMode('active')}
+              className="bg-[#0f172a] text-white px-8 py-3 rounded-xl font-bold hover:bg-[#1e293b] transition-all shadow-lg flex items-center gap-2"
+            >
+              <ArrowLeft size={18} />
+              신청 현황으로
+              <span className="ml-0.5 px-2 py-0.5 rounded-full bg-white/15 text-xs">{activeRepairs.length}</span>
+            </button>
+          ) : (
+          <>
+          <button
             onClick={() => {
               setRepairEditData({
                 date: formatDate(new Date()),
@@ -1358,6 +1453,14 @@ export default function App() {
             기자재 수리 신청하기
           </button>
           <button
+            onClick={() => switchRepairMode('completed')}
+            className="bg-white text-[#0f172a] px-6 py-3 rounded-xl font-bold border border-slate-300 hover:bg-slate-100 transition-all flex items-center gap-2"
+          >
+            <CheckCircle2 size={18} className="text-emerald-600" />
+            완료된 기자재 수리건
+            <span className="ml-0.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs">{completedRepairs.length}</span>
+          </button>
+          <button
             onClick={handlePrintRepairs}
             className="bg-white text-[#0f172a] px-6 py-3 rounded-xl font-bold border border-slate-300 hover:bg-slate-100 transition-all flex items-center gap-2"
           >
@@ -1371,6 +1474,8 @@ export default function App() {
             <Download size={18} />
             엑셀저장
           </button>
+          </>
+          )}
         </div>
       </div>
     </div>
