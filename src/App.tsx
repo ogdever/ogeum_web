@@ -1219,6 +1219,14 @@ export default function App() {
             <img src="/ogeum-logo.png" alt={title} className="h-11 md:h-14 w-auto select-none" draggable={false} />
           </button>
         </h1>
+        {/* 로고 옆 달리는 캐릭터 (장식용, '애니메이션 줄이기' 설정 사용자에게는 숨김) */}
+        <img
+          src="/run.gif"
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          className="h-12 md:h-16 w-auto select-none pointer-events-none motion-reduce:hidden"
+        />
       </div>
       <div className="flex flex-col sm:flex-row items-center gap-4 md:gap-6 max-w-full min-w-0">
         <nav className="flex items-center gap-3 md:gap-6 text-xs md:text-sm font-bold text-[#64748b] whitespace-nowrap max-w-full overflow-x-auto px-3 py-1.5">
