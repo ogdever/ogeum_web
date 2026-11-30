@@ -163,6 +163,8 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isPrintOpen, setIsPrintOpen] = useState(false);
+  // 기간 선택 창을 출력용/엑셀용으로 함께 사용
+  const [periodMode, setPeriodMode] = useState<'print' | 'excel'>('print');
   const [printStart, setPrintStart] = useState(() => {
     const now = new Date();
     return toDateString(new Date(now.getFullYear(), now.getMonth(), 1));
@@ -330,15 +332,24 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
     }
   };
 
-  // 엑셀 저장: 목록 전체(진행 날짜순) → 방송사용신청_YYYYMMDD.xlsx
+  // 엑셀 저장: 선택한 기간(방송일자 기준)의 전체 신청(완료 포함, 진행 날짜순) → 방송사용신청_YYYYMMDD.xlsx
   const handleExportExcel = async () => {
-    if (items.length === 0) {
-      alert('저장할 방송사용 신청 내역이 없습니다.');
-      return;
-    }
+    if (!printStart || !printEnd) return alert('기간을 선택해 주세요.');
+    if (printStart > printEnd) return alert('시작일은 종료일보다 늦을 수 없습니다.');
+    setIsPrinting(true);
     try {
+      const res = await fetch(`/api/broadcasts?start=${printStart}&end=${printEnd}`);
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !Array.isArray(body)) {
+        alert('불러오기 실패: ' + ((body && body.error) || `HTTP ${res.status}`));
+        return;
+      }
+      if (body.length === 0) {
+        alert('해당 기간에 방송사용 신청 내역이 없습니다.');
+        return;
+      }
       const XLSX = await import('xlsx');
-      const rows = [...items]
+      const rows = (body as BroadcastEntry[])
         .sort((a, b) =>
           a.broadcast_date === b.broadcast_date
             ? periodIndex(a.period) - periodIndex(b.period)
@@ -361,9 +372,12 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
       const workbook = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(workbook, worksheet, '방송사용신청');
       XLSX.writeFile(workbook, `방송사용신청_${today.replace(/-/g, '')}.xlsx`);
+      setIsPrintOpen(false);
     } catch (err) {
       console.error('Failed to export broadcasts to Excel', err);
       alert('엑셀 저장 중 오류가 발생했습니다.');
+    } finally {
+      setIsPrinting(false);
     }
   };
 
@@ -640,14 +654,20 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
             <span className="ml-0.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs">{completedItems.length}</span>
           </button>
           <button
-            onClick={() => setIsPrintOpen(true)}
+            onClick={() => {
+              setPeriodMode('print');
+              setIsPrintOpen(true);
+            }}
             className="bg-white text-[#0f172a] px-6 py-3 rounded-xl font-bold border border-slate-300 hover:bg-slate-100 transition-all flex items-center gap-2"
           >
             <Printer size={18} />
             출력하기
           </button>
           <button
-            onClick={handleExportExcel}
+            onClick={() => {
+              setPeriodMode('excel');
+              setIsPrintOpen(true);
+            }}
             className="bg-emerald-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-100 flex items-center gap-2"
           >
             <Download size={18} />
@@ -926,17 +946,21 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
             >
               <div className="p-6 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
                 <div className="flex items-center gap-3">
-                  <div className="bg-blue-50 p-2 rounded-xl text-blue-600">
-                    <Printer size={20} />
+                  <div className={`p-2 rounded-xl ${periodMode === 'excel' ? 'bg-emerald-50 text-emerald-600' : 'bg-blue-50 text-blue-600'}`}>
+                    {periodMode === 'excel' ? <Download size={20} /> : <Printer size={20} />}
                   </div>
-                  <h3 className="text-xl font-bold text-[#0f172a]">방송사용신청 출력</h3>
+                  <h3 className="text-xl font-bold text-[#0f172a]">
+                    {periodMode === 'excel' ? '방송사용신청 엑셀 저장' : '방송사용신청 출력'}
+                  </h3>
                 </div>
                 <button onClick={() => setIsPrintOpen(false)} className="text-[#94a3b8] hover:text-[#1e293b]">
                   <X size={24} />
                 </button>
               </div>
               <div className="p-6 space-y-5">
-                <p className="text-sm text-slate-500">방송일자 기준으로 기간 안의 모든 신청 내용을 출력합니다.</p>
+                <p className="text-sm text-slate-500">
+                  방송일자 기준으로 기간 안의 모든 신청 내용을 {periodMode === 'excel' ? '엑셀로 저장' : '출력'}합니다. (완료된 방송신청 포함)
+                </p>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-2">
                     <label className="block text-sm font-bold text-[#475569]">시작일</label>
@@ -954,14 +978,25 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
                   >
                     취소
                   </button>
-                  <button
-                    onClick={handlePrint}
-                    disabled={isPrinting}
-                    className="flex-1 px-6 py-3 rounded-xl font-bold bg-[#0f172a] text-white hover:bg-[#1e293b] disabled:bg-slate-400 transition-colors flex items-center justify-center gap-2"
-                  >
-                    <Printer size={18} />
-                    {isPrinting ? '준비 중...' : '출력하기'}
-                  </button>
+                  {periodMode === 'excel' ? (
+                    <button
+                      onClick={handleExportExcel}
+                      disabled={isPrinting}
+                      className="flex-1 px-6 py-3 rounded-xl font-bold bg-emerald-600 text-white hover:bg-emerald-700 disabled:bg-emerald-300 transition-colors flex items-center justify-center gap-2"
+                    >
+                      <Download size={18} />
+                      {isPrinting ? '준비 중...' : '엑셀 저장'}
+                    </button>
+                  ) : (
+                    <button
+                      onClick={handlePrint}
+                      disabled={isPrinting}
+                      className="flex-1 px-6 py-3 rounded-xl font-bold bg-[#0f172a] text-white hover:bg-[#1e293b] disabled:bg-slate-400 transition-colors flex items-center justify-center gap-2"
+                    >
+                      <Printer size={18} />
+                      {isPrinting ? '준비 중...' : '출력하기'}
+                    </button>
+                  )}
                 </div>
               </div>
             </motion.div>
