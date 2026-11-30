@@ -37,9 +37,10 @@ create index if not exists idx_schedules_date on public.schedules (date);
 create index if not exists idx_repairs_date on public.repairs (date desc);
 
 -- Storage bucket for attachments
-insert into storage.buckets (id, name, public)
-values ('attachments', 'attachments', true)
-on conflict (id) do nothing;
+-- 첨부파일 1개당 최대 3MB (브라우저 직접 업로드 시에도 Storage가 크기를 강제)
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('attachments', 'attachments', true, 3145728)
+on conflict (id) do update set file_size_limit = excluded.file_size_limit;
 
 -- Admin settings table for managing site configuration
 create table if not exists public.admin_settings (

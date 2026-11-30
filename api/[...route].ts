@@ -84,7 +84,7 @@ const getEnv = (name: string) => {
 };
 
 const getStorageBucket = () => process.env.SUPABASE_STORAGE_BUCKET || "attachments";
-const MAX_ATTACHMENT_BYTES = 1 * 1024 * 1024;
+const MAX_ATTACHMENT_BYTES = 3 * 1024 * 1024;
 const MAX_ATTACHMENTS_PER_SCHEDULE = 3;
 
 // 서버 전용 클라이언트 (Secret key: sb_secret_... / RLS 우회, 절대 브라우저에 노출 금지)
@@ -105,6 +105,20 @@ const getPublicUrl = (filePath: string) => {
 	const { data } = getSupabase().storage.from(getStorageBucket()).getPublicUrl(filePath);
 	return data.publicUrl;
 };
+
+// 브라우저 직접 업로드용 경로 생성/검증 (schedules/<date>/<dept_code>/<랜덤>.<ext>)
+const buildScheduleUploadPath = (date: string, deptCode: string, fileName: string) => {
+	const safeName = sanitizeFileName(fileName);
+	const rawExt = safeName.includes(".") ? String(safeName.split(".").pop()) : "bin";
+	const ext = rawExt.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 10) || "bin";
+	return `schedules/${date}/${deptCode}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+};
+
+// 같은 부서 폴더의 파일만 허용 (공지사항처럼 다른 날짜의 기존 파일을 다시 저장하는 경우 포함)
+const isValidScheduleUploadPath = (filePath: string, deptCode: string) =>
+	/^[A-Za-z0-9_-]+$/.test(deptCode) &&
+	new RegExp(`^schedules/\\d{4}-\\d{2}-\\d{2}/${deptCode}/[A-Za-z0-9._-]+$`).test(filePath) &&
+	!filePath.includes("..");
 
 type StoredScheduleRow = {
 	file_name?: string | null;
@@ -636,6 +650,24 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 			});
 		}
 
+		// 첨부파일 직접 업로드용 서명 URL 발급 (Vercel 요청 크기 제한 4.5MB 우회)
+		if (pathname === "/api/schedules/upload-url" && method === "POST") {
+			const body = parseBody(req.body);
+			const { date, dept_code, file_name, file_size } = body;
+			if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || "")) || !/^[A-Za-z0-9_-]+$/.test(String(dept_code || "")) || !file_name) {
+				return json(res, 400, { error: "Missing or invalid fields" });
+			}
+			if (typeof file_size !== "number" || file_size <= 0 || file_size > MAX_ATTACHMENT_BYTES) {
+				return json(res, 413, { error: "첨부파일은 각각 3MB 이하여야 합니다." });
+			}
+			const filePath = buildScheduleUploadPath(String(date), String(dept_code), String(file_name));
+			const { data, error } = await supabase.storage.from(getStorageBucket()).createSignedUploadUrl(filePath);
+			if (error || !data) {
+				return json(res, 500, { error: error?.message || "Failed to create upload URL" });
+			}
+			return json(res, 200, { path: filePath, signedUrl: data.signedUrl });
+		}
+
 		if (pathname === "/api/schedules" && method === "POST") {
 			const body = parseBody(req.body);
 			const { date, dept_code, dept_name, content, file_name, file_data, file_mime, attachments } = body;
@@ -671,6 +703,25 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 					const incomingName = String(inputAttachment?.file_name || "").trim();
 					const incomingData = String(inputAttachment?.file_data || "").trim();
 					const incomingMime = String(inputAttachment?.file_mime || file_mime || "application/octet-stream");
+					const incomingPath = String(inputAttachment?.file_path || "").trim();
+
+					// 브라우저가 Storage에 직접 올린 파일 (또는 기존 파일) — 경로로 참조
+					if (incomingName && incomingPath && !incomingData.startsWith("data:") && !incomingData.startsWith("base64:")) {
+						const existingMatch = existingAttachments.find((attachment) => attachment.file_path === incomingPath);
+						if (existingMatch) {
+							resolvedAttachments.push(existingMatch);
+							continue;
+						}
+						if (!isValidScheduleUploadPath(incomingPath, String(dept_code))) {
+							return json(res, 400, { error: "Invalid attachment file_path" });
+						}
+						resolvedAttachments.push({
+							file_name: incomingName,
+							file_path: incomingPath,
+							file_data: getPublicUrl(incomingPath),
+						});
+						continue;
+					}
 
 					if (!incomingName || !incomingData) {
 						return json(res, 400, { error: "attachments must include file_name and file_data" });
@@ -706,7 +757,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 						const fileBuffer = Buffer.from(parsed.base64, "base64");
 
 						if (fileBuffer.length > MAX_ATTACHMENT_BYTES) {
-							return json(res, 413, { error: "첨부파일은 각각 1MB 이하여야 합니다." });
+							return json(res, 413, { error: "첨부파일은 각각 3MB 이하여야 합니다." });
 						}
 
 						const { error: uploadError } = await supabase.storage
@@ -783,7 +834,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 				const fileBuffer = Buffer.from(parsed.base64, "base64");
 
 				if (fileBuffer.length > MAX_ATTACHMENT_BYTES) {
-					return json(res, 413, { error: "첨부파일은 1MB 이하여야 합니다." });
+					return json(res, 413, { error: "첨부파일은 3MB 이하여야 합니다." });
 				}
 
 				const { error: uploadError } = await supabase.storage
@@ -848,9 +899,10 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 					return json(res, 500, { error: previousNoticeError.message });
 				}
 
-				const previousNoticePaths = (previousNoticeRows || []).flatMap((row: any) =>
-					parseStoredStringArray(row.file_path)
-				);
+				// 이번 저장에서 계속 사용하는 파일은 지우지 않음
+				const previousNoticePaths = (previousNoticeRows || [])
+					.flatMap((row: any) => parseStoredStringArray(row.file_path))
+					.filter((path: string) => !filePaths.includes(path));
 				if (previousNoticePaths.length > 0) {
 					const { error: previousStorageDeleteError } = await supabase.storage
 						.from(getStorageBucket())

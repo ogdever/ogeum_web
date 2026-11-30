@@ -51,7 +51,11 @@ interface AttachmentItem {
   file_data: string;
   file_mime?: string;
   file_path?: string;
+  /** 아직 업로드하지 않은 새 파일 (저장 시 Storage로 직접 업로드) */
+  file?: File;
 }
+
+const MAX_ATTACHMENT_BYTES = 3 * 1024 * 1024;
 
 interface RepairEntry {
   id?: number;
@@ -857,7 +861,16 @@ export default function App() {
     }
 
     try {
-      const attachmentsForSave = isRepeatSaveEnabled ? [] : editAttachments.slice(0, 3);
+      let attachmentsForSave: AttachmentItem[] = [];
+      if (!isRepeatSaveEnabled) {
+        try {
+          attachmentsForSave = await uploadPendingAttachments(editAttachments.slice(0, 3), singleDate, activeDept.code);
+        } catch (uploadErr) {
+          console.error("Attachment upload failed", uploadErr);
+          alert("첨부파일 업로드 실패: " + (uploadErr instanceof Error ? uploadErr.message : String(uploadErr)));
+          return;
+        }
+      }
 
       for (const date of targetDates) {
         const payload = {
@@ -1085,50 +1098,57 @@ export default function App() {
       return;
     }
 
-    const oversized = selectedFiles.find((file) => file.size > 1 * 1024 * 1024);
+    const oversized = selectedFiles.find((file) => file.size > MAX_ATTACHMENT_BYTES);
     if (oversized) {
-      alert("첨부파일은 각각 1MB 이하여야 합니다.");
+      alert(`첨부파일은 각각 3MB 이하여야 합니다.\n(${oversized.name}: ${(oversized.size / 1024 / 1024).toFixed(1)}MB)`);
       e.target.value = "";
       return;
     }
 
-    const readFileAsAttachment = (file: File) => new Promise<AttachmentItem>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const buffer = reader.result as ArrayBuffer;
-          const bytes = new Uint8Array(buffer);
-          let binary = "";
-          for (let i = 0; i < bytes.length; i += 0x8000) {
-            const chunk = bytes.subarray(i, i + 0x8000);
-            binary += String.fromCharCode(...chunk);
-          }
+    // 파일은 저장 버튼을 누를 때 Supabase Storage로 직접 업로드한다 (서버 요청 크기 제한 회피)
+    const newItems: AttachmentItem[] = selectedFiles.map((file) => ({
+      file_name: file.name,
+      file_data: "",
+      file_mime: file.type || "application/octet-stream",
+      file,
+    }));
+    setEditAttachments((prev) => [...prev, ...newItems].slice(0, 3));
+    e.target.value = "";
+  };
 
-          const base64 = btoa(binary);
-          resolve({
-            file_name: file.name,
-            file_data: `base64:${base64}`,
-            file_mime: file.type || "application/octet-stream",
-          });
-        } catch (error) {
-          reject(error);
-        }
-      };
-      reader.onerror = () => reject(reader.error || new Error("Failed to read file"));
-      reader.readAsArrayBuffer(file);
-    });
+  /** 새 첨부파일을 Storage에 직접 업로드하고, 서버에 보낼 첨부 목록(경로 참조)을 돌려준다 */
+  const uploadPendingAttachments = async (items: AttachmentItem[], date: string, deptCode: string) => {
+    const result: AttachmentItem[] = [];
+    for (const item of items) {
+      if (!item.file) {
+        const { file: _unused, ...rest } = item;
+        result.push(rest);
+        continue;
+      }
 
-    Promise.all(selectedFiles.map(readFileAsAttachment))
-      .then((newItems) => {
-        setEditAttachments((prev) => [...prev, ...newItems].slice(0, 3));
-      })
-      .catch((err) => {
-        console.error("Failed to process file", err);
-        alert("파일 처리 중 오류가 발생했습니다.");
-      })
-      .finally(() => {
-        e.target.value = "";
+      const urlRes = await fetch('/api/schedules/upload-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date, dept_code: deptCode, file_name: item.file.name, file_size: item.file.size }),
       });
+      const urlBody = await urlRes.json().catch(() => ({}));
+      if (!urlRes.ok || !urlBody.signedUrl || !urlBody.path) {
+        throw new Error(`${item.file_name}: ${urlBody.error || `업로드 준비 실패 (HTTP ${urlRes.status})`}`);
+      }
+
+      const putRes = await fetch(urlBody.signedUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': item.file.type || 'application/octet-stream', 'x-upsert': 'false' },
+        body: item.file,
+      });
+      if (!putRes.ok) {
+        const text = await putRes.text().catch(() => '');
+        throw new Error(`${item.file_name}: 업로드 실패 (HTTP ${putRes.status}) ${text.slice(0, 120)}`);
+      }
+
+      result.push({ file_name: item.file_name, file_path: urlBody.path, file_data: '', file_mime: item.file_mime });
+    }
+    return result;
   };
 
   const handleDownloadFile = async (fileUrl?: string, fileName?: string) => {
@@ -1535,7 +1555,7 @@ export default function App() {
                           <br />
                           첨부불가
                         </>
-                      ) : '첨부파일 (최대 3개)'}
+                      ) : '첨부파일 (최대 3개, 각 3MB)'}
                     </div>
                   </label>
                   <button
