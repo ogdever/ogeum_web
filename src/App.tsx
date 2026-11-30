@@ -1205,21 +1205,21 @@ export default function App() {
         </h1>
       </div>
       <div className="flex flex-col sm:flex-row items-center gap-4 md:gap-6 max-w-full min-w-0">
-        <nav className="flex items-center gap-3 md:gap-6 text-xs md:text-sm font-bold text-[#64748b] whitespace-nowrap max-w-full overflow-x-auto">
+        <nav className="flex items-center gap-3 md:gap-6 text-xs md:text-sm font-bold text-[#64748b] whitespace-nowrap max-w-full overflow-x-auto px-3 py-1.5">
 
-          <button onClick={() => setView('main')} className={`hover:text-[#0f172a] transition-colors whitespace-nowrap ${view === 'main' ? 'text-[#3b82f6]' : ''}`}>홈</button>
+          <button onClick={() => setView('main')} className={`hover:text-[#0f172a] hover:scale-[1.2] transition-all duration-150 whitespace-nowrap ${view === 'main' ? 'text-[#3b82f6]' : ''}`}>홈</button>
           <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
-          <button onClick={() => setView('repair')} className={`hover:text-[#0f172a] transition-colors whitespace-nowrap ${view === 'repair' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>기자재 수리신청</button>
+          <button onClick={() => setView('timetable')} className={`hover:text-[#0f172a] hover:scale-[1.2] transition-all duration-150 whitespace-nowrap ${view === 'timetable' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>시간표 조회</button>
           <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
-          <button onClick={() => setView('broadcast')} className={`hover:text-[#0f172a] transition-colors whitespace-nowrap ${view === 'broadcast' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>방송사용신청</button>
+          <button onClick={() => setView('repair')} className={`hover:text-[#0f172a] hover:scale-[1.2] transition-all duration-150 whitespace-nowrap ${view === 'repair' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>기자재 수리신청</button>
           <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
-          <button onClick={() => setView('meal')} className={`hover:text-[#0f172a] transition-colors whitespace-nowrap ${view === 'meal' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>금주의 급식</button>
+          <button onClick={() => setView('broadcast')} className={`hover:text-[#0f172a] hover:scale-[1.2] transition-all duration-150 whitespace-nowrap ${view === 'broadcast' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>방송사용신청</button>
           <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
-          <button onClick={() => setView('academic')} className={`hover:text-[#0f172a] transition-colors whitespace-nowrap ${view === 'academic' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>학사력</button>
+          <button onClick={() => setView('meal')} className={`hover:text-[#0f172a] hover:scale-[1.2] transition-all duration-150 whitespace-nowrap ${view === 'meal' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>금주의 급식</button>
           <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
-          <button onClick={() => setView('timetable')} className={`hover:text-[#0f172a] transition-colors whitespace-nowrap ${view === 'timetable' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>시간표 조회</button>
+          <button onClick={() => setView('academic')} className={`hover:text-[#0f172a] hover:scale-[1.2] transition-all duration-150 whitespace-nowrap ${view === 'academic' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>학사력</button>
           <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
-          <button onClick={() => setView('letters')} className={`hover:text-[#0f172a] transition-colors whitespace-nowrap ${view === 'letters' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>가정통신문 등록</button>
+          <button onClick={() => setView('letters')} className={`hover:text-[#0f172a] hover:scale-[1.2] transition-all duration-150 whitespace-nowrap ${view === 'letters' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>가정통신문 등록</button>
         </nav>
         <div className="bg-white px-4 py-2 rounded-xl shadow-sm border border-[#e2e8f0] flex items-center gap-2">
           <CalendarIcon size={18} className="text-[#3b82f6]" />
@@ -1244,11 +1244,9 @@ export default function App() {
       </div>
       <footer className="mt-12 py-8 border-t border-[#e2e8f0]">
         <div className="max-w-7xl mx-auto flex items-center justify-center gap-6 text-sm font-medium text-[#64748b]">
-          <span>Developed by Sangmin</span>
-          <div className="w-px h-4 bg-[#e2e8f0]" />
           <button 
             onClick={() => setView('admin')}
-            className="flex items-center gap-1.5 hover:text-[#0f172a] transition-colors group"
+            className="flex items-center gap-1.5 text-white hover:text-[#64748b] focus-visible:text-[#64748b] transition-colors group"
           >
             <Settings size={16} className="group-hover:rotate-45 transition-transform" />
             ADMIN SITE
@@ -1964,11 +1962,9 @@ export default function App() {
       </div>
       <footer className="mt-12 py-8 border-t border-[#e2e8f0]">
         <div className="max-w-7xl mx-auto flex items-center justify-center gap-6 text-sm font-medium text-[#64748b]">
-          <span>Developed by Sangmin</span>
-          <div className="w-px h-4 bg-[#e2e8f0]" />
           <button 
             onClick={() => setView('admin')}
-            className="flex items-center gap-1.5 hover:text-[#0f172a] transition-colors group"
+            className="flex items-center gap-1.5 text-white hover:text-[#64748b] focus-visible:text-[#64748b] transition-colors group"
           >
             <Settings size={16} className="group-hover:rotate-45 transition-transform" />
             ADMIN SITE
@@ -1994,11 +1990,9 @@ export default function App() {
       </div>
       <footer className="mt-12 py-8 border-t border-[#e2e8f0]">
         <div className="max-w-7xl mx-auto flex items-center justify-center gap-6 text-sm font-medium text-[#64748b]">
-          <span>Developed by Sangmin</span>
-          <div className="w-px h-4 bg-[#e2e8f0]" />
           <button
             onClick={() => setView('admin')}
-            className="flex items-center gap-1.5 hover:text-[#0f172a] transition-colors group"
+            className="flex items-center gap-1.5 text-white hover:text-[#64748b] focus-visible:text-[#64748b] transition-colors group"
           >
             <Settings size={16} className="group-hover:rotate-45 transition-transform" />
             ADMIN SITE
@@ -2084,11 +2078,9 @@ export default function App() {
         </div>
         <footer className="mt-12 py-8 border-t border-[#e2e8f0]">
           <div className="max-w-7xl mx-auto flex items-center justify-center gap-6 text-sm font-medium text-[#64748b]">
-            <span>Developed by Sangmin</span>
-            <div className="w-px h-4 bg-[#e2e8f0]" />
             <button 
               onClick={() => setView('admin')}
-              className="flex items-center gap-1.5 hover:text-[#0f172a] transition-colors group"
+              className="flex items-center gap-1.5 text-white hover:text-[#64748b] focus-visible:text-[#64748b] transition-colors group"
             >
               <Settings size={16} className="group-hover:rotate-45 transition-transform" />
               ADMIN SITE
@@ -2174,11 +2166,9 @@ export default function App() {
         </div>
         <footer className="mt-12 py-8 border-t border-[#e2e8f0]">
           <div className="max-w-7xl mx-auto flex items-center justify-center gap-6 text-sm font-medium text-[#64748b]">
-            <span>Developed by Sangmin</span>
-            <div className="w-px h-4 bg-[#e2e8f0]" />
             <button 
               onClick={() => setView('admin')}
-              className="flex items-center gap-1.5 hover:text-[#0f172a] transition-colors group"
+              className="flex items-center gap-1.5 text-white hover:text-[#64748b] focus-visible:text-[#64748b] transition-colors group"
             >
               <Settings size={16} className="group-hover:rotate-45 transition-transform" />
               ADMIN SITE
@@ -2631,11 +2621,9 @@ export default function App() {
       {/* Footer */}
       <footer className="mt-12 py-8 border-t border-[#e2e8f0]">
         <div className="max-w-7xl mx-auto flex items-center justify-center gap-6 text-sm font-medium text-[#64748b]">
-          <span>Developed by Sangmin</span>
-          <div className="w-px h-4 bg-[#e2e8f0]" />
           <button 
             onClick={() => setView('admin')}
-            className="flex items-center gap-1.5 hover:text-[#0f172a] transition-colors group"
+            className="flex items-center gap-1.5 text-white hover:text-[#64748b] focus-visible:text-[#64748b] transition-colors group"
           >
             <Settings size={16} className="group-hover:rotate-45 transition-transform" />
             ADMIN SITE
