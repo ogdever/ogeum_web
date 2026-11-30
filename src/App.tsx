@@ -6,6 +6,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import PasswordGuard from './PasswordGuard';
+import { RichTextEditor, RichContent, contentToHtml } from './richText';
 import { 
   ChevronLeft, 
   ChevronRight, 
@@ -521,7 +522,7 @@ export default function App() {
           .map((entry) => `
             <tr>
               <td class="dept-cell">${escapeHtml(entry.dept_name)}</td>
-              <td class="content-cell">${escapeHtml(entry.content || '').replace(/\n/g, '<br/>')}</td>
+              <td class="content-cell">${contentToHtml(entry.content || '')}</td>
             </tr>
           `)
           .join('');
@@ -1480,11 +1481,10 @@ export default function App() {
                   <div className="text-lg font-bold text-[#3b82f6] mb-4">
                     [{activeDept.name}]
                   </div>
-                  <textarea
+                  <RichTextEditor
                     value={editContent}
-                    onChange={(e) => setEditContent(e.target.value)}
+                    onChange={setEditContent}
                     placeholder="내용을 입력하세요..."
-                    className="w-full h-64 p-4 rounded-xl border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] focus:border-transparent outline-none resize-none text-lg leading-relaxed"
                   />
                   {editAttachments.length > 0 && (
                     <div className="mt-3 space-y-2">
@@ -1861,7 +1861,11 @@ export default function App() {
                               {item.dept_name}
                             </span>
                           </div>
-                          <p className="text-sm text-[#334155] whitespace-pre-wrap">{item.content || '-'}</p>
+                          {item.content ? (
+                            <RichContent content={item.content} className="text-sm text-[#334155]" />
+                          ) : (
+                            <p className="text-sm text-[#334155]">-</p>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -2529,9 +2533,10 @@ export default function App() {
                           </span>
                           <div className="h-px flex-1 bg-[#e2e8f0]" />
                         </div>
-                        <div className="pl-2 text-[#334155] whitespace-pre-wrap leading-relaxed text-[16.2px]">
-                          {item.content}
-                        </div>
+                        <RichContent
+                          content={item.content}
+                          className="pl-2 text-[#334155] leading-relaxed text-[16.2px]"
+                        />
                         {(item.attachments && item.attachments.length > 0) || (item.file_name && item.file_data) ? (
                           <div className="mt-3 pl-2">
                             <div className="flex flex-wrap gap-2">
@@ -2568,9 +2573,10 @@ export default function App() {
                   <p className="text-sm text-[#94a3b8]">불러오는 중...</p>
                 ) : noticeSchedule?.content ? (
                   <>
-                    <div className="text-[14px] leading-relaxed text-[#334155] whitespace-pre-wrap break-words">
-                      {noticeSchedule.content}
-                    </div>
+                    <RichContent
+                      content={noticeSchedule.content}
+                      className="text-[14px] leading-relaxed text-[#334155]"
+                    />
                   </>
                 ) : (
                   <p className="text-sm text-[#94a3b8]">등록된 학생수 정보가 없습니다.</p>
