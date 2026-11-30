@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Download, FileText, Plus, Trash2, X } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, Download, FileText, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+
+const PAGE_SIZE = 15;
 
 /**
  * 가정통신문 등록
@@ -14,8 +16,11 @@ export type LetterEntry = {
   letter_no: number;
   issue_date: string;
   title: string;
+  print_grades?: string; // "전학년" | "1학년,3학년" | ""
   has_survey: boolean;
   publisher: string;
+  is_completed?: boolean;
+  completed_at?: string | null;
   created_at?: string;
 };
 
@@ -23,9 +28,14 @@ type FormState = {
   id?: number;
   issue_date: string;
   title: string;
+  print_grades: string[];
   has_survey: boolean | null;
   publisher: string;
 };
+
+const PRINT_GRADE_OPTIONS = ['전학년', '1학년', '2학년', '3학년'];
+const parsePrintGrades = (value?: string) => (value ? value.split(',').filter(Boolean) : []);
+const formatPrintGrades = (value?: string) => (value ? value.split(',').join(', ') : '-');
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const todayString = () => {
@@ -85,6 +95,46 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
     [items],
   );
 
+  // 진행 중 / 완료된 가정통신문 목록 전환 + 15개씩 페이지
+  const [listMode, setListMode] = useState<'active' | 'completed'>('active');
+  const [page, setPage] = useState(1);
+  const [completingId, setCompletingId] = useState<number | null>(null);
+  const activeItems = useMemo(() => sortedItems.filter((x) => !x.is_completed), [sortedItems]);
+  const completedItems = useMemo(() => sortedItems.filter((x) => x.is_completed), [sortedItems]);
+  const listItems = listMode === 'active' ? activeItems : completedItems;
+  const totalPages = Math.max(1, Math.ceil(listItems.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pagedItems = listItems.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  const switchMode = (mode: 'active' | 'completed') => {
+    setListMode(mode);
+    setPage(1);
+  };
+
+  const handleToggleComplete = async (item: LetterEntry, completed: boolean) => {
+    const label = `${item.school_year}년 ${formatNo(item.letter_no)}번 「${item.title}」`;
+    if (!window.confirm(completed ? `${label}을(를) 완료처리할까요?` : `${label}의 완료를 취소할까요?`)) return;
+    setCompletingId(item.id);
+    try {
+      const res = await fetch(`/api/letters/${item.id}/complete`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ completed }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        alert('처리 실패: ' + (body.error || `HTTP ${res.status}`));
+        return;
+      }
+      await fetchItems();
+    } catch (err) {
+      console.error('Failed to toggle letter completion', err);
+      alert('처리 중 오류가 발생했습니다. 네트워크 연결을 확인해 주세요.');
+    } finally {
+      setCompletingId(null);
+    }
+  };
+
   const editingItem = form?.id ? items.find((x) => x.id === form.id) : undefined;
   const formYear = form ? yearOf(form.issue_date) : null;
 
@@ -109,9 +159,29 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
   }, [form !== null, formYear, keepsNumber, items]);
   const previewNo = keepsNumber && editingItem ? editingItem.letter_no : serverNextNo;
 
-  const openNew = () => setForm({ issue_date: todayString(), title: '', has_survey: null, publisher: '' });
+  const openNew = () => setForm({ issue_date: todayString(), title: '', print_grades: [], has_survey: null, publisher: '' });
   const openEdit = (item: LetterEntry) =>
-    setForm({ id: item.id, issue_date: item.issue_date, title: item.title, has_survey: item.has_survey, publisher: item.publisher });
+    setForm({
+      id: item.id,
+      issue_date: item.issue_date,
+      title: item.title,
+      print_grades: parsePrintGrades(item.print_grades),
+      has_survey: item.has_survey,
+      publisher: item.publisher,
+    });
+
+  // 종이 인쇄 학년 체크: '전학년'을 고르면 나머지는 해제·비활성화
+  const togglePrintGrade = (grade: string, checked: boolean) => {
+    if (!form) return;
+    if (grade === '전학년') {
+      setForm({ ...form, print_grades: checked ? ['전학년'] : [] });
+      return;
+    }
+    const next = checked
+      ? [...form.print_grades.filter((g) => g !== '전학년'), grade]
+      : form.print_grades.filter((g) => g !== grade);
+    setForm({ ...form, print_grades: PRINT_GRADE_OPTIONS.filter((g) => next.includes(g)) });
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -130,6 +200,7 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
           id: form.id,
           issue_date: form.issue_date,
           title: form.title.trim(),
+          print_grades: form.print_grades,
           has_survey: form.has_survey,
           publisher: form.publisher.trim(),
         }),
@@ -182,11 +253,13 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
         '번호(3자리)': formatNo(r.letter_no),
         발행일: formatDate(r.issue_date),
         제목: r.title,
+        '종이 인쇄': r.print_grades ? r.print_grades.split(',').join(', ') : '',
         '설문유/무': r.has_survey ? '유' : '무',
         발행인: r.publisher,
+        완료여부: r.is_completed ? '완료' : '진행 중',
       }));
       const worksheet = XLSX.utils.json_to_sheet(rows);
-      worksheet['!cols'] = [{ wch: 8 }, { wch: 10 }, { wch: 16 }, { wch: 60 }, { wch: 10 }, { wch: 12 }];
+      worksheet['!cols'] = [{ wch: 8 }, { wch: 10 }, { wch: 16 }, { wch: 60 }, { wch: 18 }, { wch: 10 }, { wch: 12 }, { wch: 10 }];
       const workbook = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(workbook, worksheet, '가정통신문');
       XLSX.writeFile(workbook, `가정통신문_${todayString().replace(/-/g, '')}.xlsx`);
@@ -205,8 +278,14 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
               <FileText size={24} className="text-blue-400" />
             </div>
             <div>
-              <h2 className="text-xl font-bold whitespace-nowrap">가정통신문 등록 현황</h2>
-              <p className="text-xs text-slate-400 mt-1">항목을 누르면 수정하거나 삭제할 수 있습니다.</p>
+              <h2 className="text-xl font-bold whitespace-nowrap">
+                {listMode === 'active' ? '가정통신문 등록 현황' : '완료된 가정통신문'}
+              </h2>
+              <p className="text-xs text-slate-400 mt-1">
+                {listMode === 'active'
+                  ? '항목을 누르면 수정하거나 삭제할 수 있습니다. 처리가 끝난 항목은 [완료처리]를 누르세요.'
+                  : '완료처리된 가정통신문입니다. [완료 취소]를 누르면 등록 현황으로 돌아갑니다.'}
+              </p>
             </div>
           </div>
           <button onClick={onClose} className="p-2 hover:bg-white/10 rounded-full transition-colors">
@@ -219,8 +298,10 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
             <p className="px-6 py-12 text-center text-slate-400">불러오는 중...</p>
           ) : loadError ? (
             <p className="px-6 py-12 text-center text-red-500">목록을 불러오지 못했습니다: {loadError}</p>
-          ) : sortedItems.length === 0 ? (
-            <p className="px-6 py-12 text-center text-slate-400 italic">등록된 가정통신문이 없습니다.</p>
+          ) : listItems.length === 0 ? (
+            <p className="px-6 py-12 text-center text-slate-400 italic">
+              {listMode === 'active' ? '등록된 가정통신문이 없습니다.' : '완료된 가정통신문이 없습니다.'}
+            </p>
           ) : (
             <table className="w-full text-left border-collapse table-fixed">
               <thead className="sticky top-0 z-10">
@@ -229,17 +310,28 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
                   <th className="w-[100px] px-3 py-3 text-xs font-bold text-slate-500 text-center">번호(3자리)</th>
                   <th className="w-[150px] px-3 py-3 text-xs font-bold text-slate-500">발행일</th>
                   <th className="px-3 py-3 text-xs font-bold text-slate-500">제목</th>
+                  <th className="w-[150px] px-3 py-3 text-xs font-bold text-slate-500 text-center">종이 인쇄</th>
                   <th className="w-[100px] px-3 py-3 text-xs font-bold text-slate-500 text-center">설문유/무</th>
-                  <th className="w-[120px] px-5 py-3 text-xs font-bold text-slate-500">발행인</th>
+                  <th className="w-[110px] px-3 py-3 text-xs font-bold text-slate-500">발행인</th>
+                  <th className="w-[130px] px-4 py-3 text-xs font-bold text-slate-500 text-center">
+                    {listMode === 'active' ? '완료처리' : '완료 취소'}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {sortedItems.map((item) => (
+                {pagedItems.map((item) => (
                   <tr key={item.id} onClick={() => openEdit(item)} className="cursor-pointer hover:bg-blue-50/60 transition-colors text-slate-700">
                     <td className="px-5 py-3 text-sm text-center">{item.school_year}</td>
                     <td className="px-3 py-3 text-sm text-center font-bold text-[#0f172a] tabular-nums">{formatNo(item.letter_no)}</td>
                     <td className="px-3 py-3 text-sm whitespace-nowrap">{formatDate(item.issue_date)}</td>
                     <td className="px-3 py-3 text-sm font-semibold text-slate-900 truncate">{item.title}</td>
+                    <td className="px-3 py-3 text-sm text-center truncate">
+                      {item.print_grades ? (
+                        <span className="text-[#1d4ed8] font-semibold">{formatPrintGrades(item.print_grades)}</span>
+                      ) : (
+                        <span className="text-slate-300">-</span>
+                      )}
+                    </td>
                     <td className="px-3 py-3 text-center">
                       <span
                         className={`inline-block min-w-[32px] px-2 py-0.5 rounded-md text-xs font-bold ${
@@ -249,7 +341,28 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
                         {item.has_survey ? '유' : '무'}
                       </span>
                     </td>
-                    <td className="px-5 py-3 text-sm truncate">{item.publisher}</td>
+                    <td className="px-3 py-3 text-sm truncate">{item.publisher}</td>
+                    <td className="px-4 py-2 text-center" onClick={(e) => e.stopPropagation()}>
+                      {listMode === 'active' ? (
+                        <button
+                          onClick={() => handleToggleComplete(item, true)}
+                          disabled={completingId === item.id}
+                          className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-50 transition-colors"
+                        >
+                          <CheckCircle2 size={14} />
+                          {completingId === item.id ? '처리 중' : '완료처리'}
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => handleToggleComplete(item, false)}
+                          disabled={completingId === item.id}
+                          className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-50 transition-colors"
+                        >
+                          <RotateCcw size={14} />
+                          {completingId === item.id ? '처리 중' : '완료 취소'}
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -257,14 +370,71 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
           )}
         </div>
 
+        {/* 페이지 이동 (15개씩) */}
+        {listItems.length > PAGE_SIZE && (
+          <div className="px-6 py-4 border-t border-slate-100 flex items-center justify-center gap-1">
+            <button
+              onClick={() => setPage(Math.max(1, currentPage - 1))}
+              disabled={currentPage === 1}
+              className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30 transition-colors"
+              title="이전 페이지"
+            >
+              <ChevronLeft size={18} />
+            </button>
+            {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
+              <button
+                key={n}
+                onClick={() => setPage(n)}
+                className={`min-w-[36px] h-9 px-2 rounded-lg text-sm font-bold transition-colors ${
+                  n === currentPage ? 'bg-[#3b82f6] text-white' : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {n}
+              </button>
+            ))}
+            <button
+              onClick={() => setPage(Math.min(totalPages, currentPage + 1))}
+              disabled={currentPage === totalPages}
+              className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30 transition-colors"
+              title="다음 페이지"
+            >
+              <ChevronRight size={18} />
+            </button>
+            <span className="ml-3 text-xs text-slate-400">
+              총 {listItems.length}건 · {currentPage}/{totalPages} 페이지
+            </span>
+          </div>
+        )}
+
         <div className="p-6 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-center gap-3">
-          <button
-            onClick={openNew}
-            className="bg-[#3b82f6] text-white px-8 py-3 rounded-xl font-bold hover:bg-[#2563eb] transition-all shadow-lg shadow-blue-100 flex items-center gap-2"
-          >
-            <Plus size={20} />
-            가정통신문 등록
-          </button>
+          {listMode === 'active' ? (
+            <>
+              <button
+                onClick={openNew}
+                className="bg-[#3b82f6] text-white px-8 py-3 rounded-xl font-bold hover:bg-[#2563eb] transition-all shadow-lg shadow-blue-100 flex items-center gap-2"
+              >
+                <Plus size={20} />
+                가정통신문 등록
+              </button>
+              <button
+                onClick={() => switchMode('completed')}
+                className="bg-white text-[#0f172a] px-6 py-3 rounded-xl font-bold border border-slate-300 hover:bg-slate-100 transition-all flex items-center gap-2"
+              >
+                <CheckCircle2 size={18} className="text-emerald-600" />
+                완료된 가정통신문
+                <span className="ml-0.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs">{completedItems.length}</span>
+              </button>
+            </>
+          ) : (
+            <button
+              onClick={() => switchMode('active')}
+              className="bg-[#0f172a] text-white px-8 py-3 rounded-xl font-bold hover:bg-[#1e293b] transition-all shadow-lg flex items-center gap-2"
+            >
+              <ArrowLeft size={18} />
+              등록 현황으로
+              <span className="ml-0.5 px-2 py-0.5 rounded-full bg-white/15 text-xs">{activeItems.length}</span>
+            </button>
+          )}
           <button
             onClick={handleExportExcel}
             className="bg-emerald-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-100 flex items-center gap-2"
@@ -337,6 +507,38 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
                     maxLength={300}
                     className={inputClass}
                   />
+                </div>
+
+                <div className="space-y-2">
+                  <label className={labelClass}>종이 인쇄</label>
+                  <p className="text-xs text-slate-400">종이로 인쇄가 필요한 학년을 모두 고르세요. (전학년을 고르면 나머지는 선택할 수 없습니다)</p>
+                  <div className="grid grid-cols-4 gap-2">
+                    {PRINT_GRADE_OPTIONS.map((grade) => {
+                      const checked = form.print_grades.includes(grade);
+                      const disabled = grade !== '전학년' && form.print_grades.includes('전학년');
+                      return (
+                        <label
+                          key={grade}
+                          className={`flex items-center justify-center gap-2 px-3 py-3 rounded-xl border transition-colors ${
+                            disabled
+                              ? 'border-[#e2e8f0] bg-slate-50 text-slate-300 cursor-not-allowed'
+                              : checked
+                                ? 'border-[#3b82f6] bg-blue-50 text-[#1d4ed8] font-bold cursor-pointer'
+                                : 'border-[#e2e8f0] hover:bg-slate-50 cursor-pointer'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={disabled}
+                            onChange={(e) => togglePrintGrade(grade, e.target.checked)}
+                            className="accent-[#3b82f6] w-4 h-4"
+                          />
+                          {grade}
+                        </label>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div className="space-y-2">

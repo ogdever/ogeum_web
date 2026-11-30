@@ -119,3 +119,10 @@ create table if not exists public.home_letters (
 alter table public.home_letters enable row level security;
 grant select, insert, update, delete on public.home_letters to service_role;
 grant usage, select on all sequences in schema public to service_role;
+
+-- 가정통신문: 종이 인쇄 필요 학년 ("전학년" 또는 "1학년,3학년" 형식, 빈 값 = 인쇄 불필요)
+alter table public.home_letters add column if not exists print_grades text not null default '';
+
+-- 가정통신문: 완료처리
+alter table public.home_letters add column if not exists is_completed boolean not null default false;
+alter table public.home_letters add column if not exists completed_at timestamptz;

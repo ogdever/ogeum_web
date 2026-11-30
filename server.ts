@@ -497,7 +497,8 @@ app.delete("/api/broadcasts/:id", asyncHandler(async (req, res) => {
 }));
 
 // ── 가정통신문 ─────────────────────────────────────────────
-const LETTER_COLUMNS = "id, school_year, letter_no, issue_date, title, has_survey, publisher, created_at";
+const LETTER_COLUMNS = "id, school_year, letter_no, issue_date, title, print_grades, has_survey, publisher, is_completed, completed_at, created_at";
+const LETTER_PRINT_GRADES = ["1학년", "2학년", "3학년"];
 
 const normalizeLetterInput = (body: any): { data?: Record<string, any>; error?: string } => {
   const issue_date = String(body?.issue_date ?? "").trim().slice(0, 10);
@@ -507,8 +508,12 @@ const normalizeLetterInput = (body: any): { data?: Record<string, any>; error?: 
   if (!title) return { error: "제목을 입력해 주세요." };
   if (typeof body?.has_survey !== "boolean") return { error: "설문 유/무를 선택해 주세요." };
   if (!publisher) return { error: "발행인을 입력해 주세요." };
+  // 종이 인쇄 필요 학년: "전학년" 이거나 1~3학년 중 복수 선택 (없으면 빈 값)
+  const rawGrades: string[] = Array.isArray(body?.print_grades) ? body.print_grades.map((g: unknown) => String(g)) : [];
+  if (rawGrades.some((g) => g !== "전학년" && !LETTER_PRINT_GRADES.includes(g))) return { error: "종이 인쇄 학년을 확인해 주세요." };
+  const print_grades = rawGrades.includes("전학년") ? "전학년" : LETTER_PRINT_GRADES.filter((g) => rawGrades.includes(g)).join(",");
   // 학년도 = 발행일의 연도
-  return { data: { issue_date, title, publisher, has_survey: body.has_survey, school_year: Number(issue_date.slice(0, 4)) } };
+  return { data: { issue_date, title, print_grades, publisher, has_survey: body.has_survey, school_year: Number(issue_date.slice(0, 4)) } };
 };
 
 /** 학년도별 넘버링 시작번호 (관리자 설정, 없으면 1) */
@@ -601,6 +606,19 @@ app.post("/api/admin-settings/letter-start", asyncHandler(async (req, res) => {
 app.post("/api/letters", asyncHandler(async (req, res) => {
   const result = await saveLetter(getSupabase(), req.body);
   res.status(result.status).json(result.body);
+}));
+
+// 완료처리 / 완료 취소
+app.patch("/api/letters/:id/complete", asyncHandler(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
+  const completed = req.body?.completed !== false;
+  const { error } = await getSupabase()
+    .from("home_letters")
+    .update({ is_completed: completed, completed_at: completed ? new Date().toISOString() : null })
+    .eq("id", id);
+  if (error) return res.status(500).json({ error: error.message });
+  res.json({ success: true });
 }));
 
 app.delete("/api/letters/:id", asyncHandler(async (req, res) => {
