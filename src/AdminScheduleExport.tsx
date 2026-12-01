@@ -97,7 +97,7 @@ const AdminScheduleExport: React.FC = () => {
 
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] overflow-hidden">
-      <div className="p-6 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
+      <div className="px-6 py-[9.5px] border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
         <div className="flex items-center gap-3">
           <div className="bg-emerald-50 p-2 rounded-lg border border-emerald-200">
             <FileSpreadsheet size={20} className="text-emerald-600" />

@@ -2424,7 +2424,7 @@ export default function App() {
             <div className="space-y-6">
               {/* Entry Password Settings */}
               <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] overflow-hidden">
-                <div className="p-6 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
+                <div className="px-6 py-[9.5px] border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
                   <div className="flex items-center gap-3">
                     <div className="bg-blue-50 p-2 rounded-lg border border-blue-200">
                       <Lock size={20} className="text-blue-600" />
@@ -2482,7 +2482,7 @@ export default function App() {
               <LetterCompletionPasswordSetting adminToken={adminToken} />
 
               <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] overflow-hidden">
-                <div className="p-6 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
+                <div className="px-6 py-[9.5px] border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
                   <div className="flex items-center gap-3">
                     <div className="bg-red-50 p-2 rounded-lg border border-red-200">
                       <Trash2 size={20} className="text-red-600" />
@@ -2514,7 +2514,7 @@ export default function App() {
 
               {/* Department Management */}
               <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] overflow-hidden">
-                <div className="p-6 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
+                <div className="px-6 py-[9.5px] border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
                   <h2 className="text-xl font-bold text-[#0f172a]">부서 및 암호 관리</h2>
                   <button 
                     onClick={addDept}

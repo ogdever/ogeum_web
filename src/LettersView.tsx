@@ -305,7 +305,7 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
               </h2>
               <p className="text-xs text-slate-400 mt-1">
                 {listMode === 'active'
-                  ? '항목을 누르면 수정하거나 삭제할 수 있습니다. 처리가 끝난 항목은 완료처리 칸을 체크하세요.'
+                  ? '항목을 누르면 수정하거나 삭제할 수 있습니다.'
                   : '완료처리된 가정통신문입니다. 체크를 풀면 등록 현황으로 돌아갑니다.'}
               </p>
             </div>
@@ -685,7 +685,7 @@ export const LetterCompletionPasswordSetting: React.FC<{ adminToken: string }> =
 
   return (
     <form onSubmit={handleSave} className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] overflow-hidden">
-      <div className="p-6 border-b border-[#e2e8f0] bg-[#f8fafc]">
+      <div className="px-6 py-[11.5px] border-b border-[#e2e8f0] bg-[#f8fafc]">
         <h2 className="text-xl font-bold text-[#0f172a]">가정통신문 완료처리 암호</h2>
       </div>
       <div className="p-6 space-y-4">
@@ -754,7 +754,7 @@ export const LetterNumberSetting: React.FC<{ adminToken: string }> = ({ adminTok
 
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] overflow-hidden">
-      <div className="p-6 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
+      <div className="px-6 py-[9.5px] border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
         <div className="flex items-center gap-3">
           <div className="bg-blue-50 p-2 rounded-lg border border-blue-200">
             <FileText size={20} className="text-blue-600" />
