@@ -905,7 +905,7 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
                 </div>
 
                 <div className="space-y-2">
-                  <label className={labelClass}>6. 방송준비에 필요한 사항을 모두 체크해 주세요.</label>
+                  <label className={labelClass}>6. 방송 준비에 필요한 사항을 모두 체크해 주세요.</label>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {[...BROADCAST_PREP_ITEMS, PREP_ALL].map((item) => {
                       const allSelected = form.prepItems.includes(PREP_ALL);
