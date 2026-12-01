@@ -829,7 +829,6 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
                   {form.broadcast_date && (
                     <p className="text-xs text-slate-500">선택한 날짜: {formatBroadcastDate(form.broadcast_date)}</p>
                   )}
-                  <p className="text-xs text-slate-400">교시는 여러 개 선택할 수 있습니다.</p>
                   <div className="grid grid-cols-5 gap-2">
                     {BROADCAST_PERIODS.map((p) => {
                       const checked = form.periods.includes(p);
