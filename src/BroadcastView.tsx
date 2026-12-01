@@ -290,7 +290,6 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
     if (form.periods.length === 0) return alert('교시를 선택해 주세요.');
     if (!form.locationChoice) return alert('장소를 선택해 주세요.');
     if (form.locationChoice === '기타' && !form.locationEtc.trim()) return alert('기타 장소를 입력해 주세요.');
-    if (!form.request_date) return alert('신청일자를 선택해 주세요.');
 
     const location = form.locationChoice === '기타' ? `기타: ${form.locationEtc.trim()}` : form.locationChoice;
 
@@ -310,7 +309,8 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
           location,
           prep_items: form.prepItems.includes(PREP_ALL) ? [PREP_ALL] : form.prepItems,
           notes: form.notes.trim(),
-          request_date: form.request_date,
+          // 신청일자는 자동: 새 신청은 제출한 날(오늘), 수정은 기존 신청일자 유지
+          request_date: form.id ? form.request_date || toDateString(new Date()) : toDateString(new Date()),
         }),
       });
       if (!res.ok) {
@@ -940,19 +940,6 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
                     maxLength={2000}
                     className={`${inputClass} h-24 resize-none placeholder:text-slate-400 focus:placeholder:text-transparent`}
                   />
-                </div>
-
-                <div className="space-y-2">
-                  <label className={labelClass}>7. 신청일자를 선택해 주세요. <Required /></label>
-                  <input
-                    type="date"
-                    value={form.request_date}
-                    onChange={(e) => setForm({ ...form, request_date: e.target.value })}
-                    className={`${inputClass} sm:w-1/2`}
-                  />
-                  {form.request_date && (
-                    <p className="text-xs text-slate-500">선택한 날짜: {formatBroadcastDate(form.request_date)}</p>
-                  )}
                 </div>
 
                 <div className="flex gap-3 pt-2">
