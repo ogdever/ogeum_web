@@ -19,7 +19,6 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  RotateCcw,
 } from 'lucide-react';
 
 const PAGE_SIZE = 15;
@@ -512,8 +511,8 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
               </h2>
               <p className="text-xs text-slate-400 mt-1">
                 {listMode === 'active'
-                  ? '항목을 누르면 자세한 내용을 볼 수 있습니다. 방송이 끝난 항목은 [방송완료]를 누르세요.'
-                  : '방송완료 처리된 신청입니다. [완료 취소]를 누르면 신청 현황으로 돌아갑니다.'}
+                  ? '항목을 누르면 자세한 내용을 볼 수 있습니다. 방송이 끝난 항목은 [방송완료] 칸을 체크하세요.'
+                  : '방송완료 처리된 신청입니다. 체크를 해제하면 신청 현황으로 돌아갑니다.'}
               </p>
             </div>
           </div>
@@ -543,7 +542,7 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
                   <th className="w-[130px] px-3 py-3 text-xs font-bold text-slate-500">장소</th>
                   <th className="w-[90px] px-3 py-3 text-xs font-bold text-slate-500">신청자</th>
                   <th className="w-[120px] px-4 py-3 text-xs font-bold text-slate-500 text-center">
-                    {listMode === 'active' ? '방송완료' : '완료 취소'}
+                    방송완료
                   </th>
                 </tr>
               </thead>
@@ -575,25 +574,21 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
                       <td className="px-3 py-3 text-sm truncate">{item.location}</td>
                       <td className="px-3 py-3 text-sm truncate">{item.applicant}</td>
                       <td className="px-4 py-2 text-center" onClick={(e) => e.stopPropagation()}>
-                        {listMode === 'active' ? (
-                          <button
-                            onClick={() => handleToggleComplete(item, true)}
+                        <label
+                          className={`inline-flex items-center justify-center p-2 rounded-lg ${
+                            completingId === item.id ? 'cursor-wait opacity-50' : 'cursor-pointer hover:bg-emerald-50'
+                          }`}
+                          title={listMode === 'active' ? '방송완료 처리' : '체크 해제 시 완료 취소'}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={listMode === 'completed'}
                             disabled={completingId === item.id}
-                            className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-50 transition-colors"
-                          >
-                            <CheckCircle2 size={14} />
-                            {completingId === item.id ? '처리 중' : '방송완료'}
-                          </button>
-                        ) : (
-                          <button
-                            onClick={() => handleToggleComplete(item, false)}
-                            disabled={completingId === item.id}
-                            className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-50 transition-colors"
-                          >
-                            <RotateCcw size={14} />
-                            {completingId === item.id ? '처리 중' : '완료 취소'}
-                          </button>
-                        )}
+                            onChange={(e) => handleToggleComplete(item, e.target.checked)}
+                            className="w-5 h-5 accent-emerald-600 cursor-pointer disabled:cursor-wait"
+                            aria-label="방송완료"
+                          />
+                        </label>
                       </td>
                     </tr>
                     </React.Fragment>
