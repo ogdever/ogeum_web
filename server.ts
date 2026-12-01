@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { timingSafeEqual } from "crypto";
 import dotenv from "dotenv";
 import path from "path";
+import { completeLetter, saveCompletionPassword } from "./letterCompletion";
 
 dotenv.config({ path: ".env.local" });
 dotenv.config();
@@ -602,6 +603,17 @@ app.get("/api/letters/next-no", asyncHandler(async (req, res) => {
   res.json({ year, next_no, start_no });
 }));
 
+// 관리자: 가정통신문 완료처리 암호 저장 / 완료처리 암호 기능 지원 여부
+app.post("/api/admin-settings/letter-completion-password", asyncHandler(async (req, res) => {
+  if (!(await isAdminRequest(req))) return res.status(403).json({ error: "Unauthorized" });
+  const result = await saveCompletionPassword(getSupabase(), req.body?.password);
+  res.status(result.status).json(result.body);
+}));
+
+app.get("/api/letters/completion-password/status", (_req, res) => {
+  res.json({ passwordProtectedCompletion: true });
+});
+
 // 관리자: 학년도별 넘버링 시작번호 저장
 app.post("/api/admin-settings/letter-start", asyncHandler(async (req, res) => {
   if (!(await isAdminRequest(req))) return res.status(403).json({ error: "Unauthorized" });
@@ -623,15 +635,8 @@ app.post("/api/letters", asyncHandler(async (req, res) => {
 
 // 완료처리 / 완료 취소
 app.patch("/api/letters/:id/complete", asyncHandler(async (req, res) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Invalid id" });
-  const completed = req.body?.completed !== false;
-  const { error } = await getSupabase()
-    .from("home_letters")
-    .update({ is_completed: completed, completed_at: completed ? new Date().toISOString() : null })
-    .eq("id", id);
-  if (error) return res.status(500).json({ error: error.message });
-  res.json({ success: true });
+  const result = await completeLetter(getSupabase(), Number(req.params.id), req.body?.completed, req.body?.password);
+  res.status(result.status).json(result.body);
 }));
 
 app.delete("/api/letters/:id", asyncHandler(async (req, res) => {

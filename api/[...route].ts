@@ -424,6 +424,50 @@ const parseBody = (body: unknown) => {
 	return {} as Record<string, any>;
 };
 
+// ── 가정통신문 완료처리 암호 (숫자 3자리, 완료/완료취소 때마다 검증) ──
+// Vercel 함수는 이 파일 하나로 번들되도록 외부 상대경로 import 없이 유지 (letterCompletion.ts와 동일 로직)
+const LETTER_COMPLETION_PASSWORD_KEY = "letter_completion_password";
+const isCompletionPassword = (value: unknown): value is string =>
+	typeof value === "string" && /^[0-9]{3}$/.test(value);
+
+const saveCompletionPassword = async (supabase: ReturnType<typeof getSupabase>, password: unknown) => {
+	if (!isCompletionPassword(password)) return { status: 400, body: { error: "암호는 숫자 3자리로 입력해 주세요." } };
+	const { error } = await supabase.from("admin_settings").upsert(
+		{ setting_key: LETTER_COMPLETION_PASSWORD_KEY, setting_value: password, updated_at: new Date().toISOString() } as never,
+		{ onConflict: "setting_key" },
+	);
+	if (error) throw error;
+	return { status: 200, body: { success: true } };
+};
+
+const completeLetter = async (supabase: ReturnType<typeof getSupabase>, id: number, completed: unknown, password: unknown) => {
+	if (!Number.isSafeInteger(id) || id <= 0 || typeof completed !== "boolean") {
+		return { status: 400, body: { error: "완료처리 요청을 확인해 주세요." } };
+	}
+	const { data, error } = await supabase
+		.from("admin_settings")
+		.select("setting_value")
+		.eq("setting_key", LETTER_COMPLETION_PASSWORD_KEY)
+		.maybeSingle();
+	if (error) throw error;
+	const stored = (data as { setting_value?: unknown } | null)?.setting_value;
+	if (!isCompletionPassword(stored)) {
+		return { status: 403, body: { error: "관리자가 가정통신문 완료처리 암호를 먼저 설정해야 합니다." } };
+	}
+	if (!isCompletionPassword(password) || !timingSafeEqual(Buffer.from(password), Buffer.from(stored))) {
+		return { status: 403, body: { error: "암호가 올바르지 않습니다." } };
+	}
+	const { data: updated, error: updateError } = await supabase
+		.from("home_letters")
+		.update({ is_completed: completed, completed_at: completed ? new Date().toISOString() : null } as never)
+		.eq("id", id)
+		.select("id")
+		.maybeSingle();
+	if (updateError) throw updateError;
+	if (!updated) return { status: 404, body: { error: "해당 가정통신문을 찾을 수 없습니다." } };
+	return { status: 200, body: { success: true } };
+};
+
 // ── 관리자: 기간별 데이터 조회/삭제 (수리신청·방송사용신청·가정통신문, 완료 여부 무관) ──
 const RANGE_TARGETS: Record<string, { table: string; dateColumn: string; columns: string }> = {
 	repairs: { table: "repairs", dateColumn: "date", columns: "id, date, content, location, applicant, is_completed" },
@@ -773,6 +817,17 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 			return json(res, 200, { year, next_no, start_no });
 		}
 
+		// 관리자: 가정통신문 완료처리 암호 저장 / 완료처리 암호 기능 지원 여부
+		if (pathname === "/api/admin-settings/letter-completion-password" && method === "POST") {
+			if (!(await isAdminRequest(req))) return json(res, 403, { error: "Unauthorized" });
+			const result = await saveCompletionPassword(supabase, parseBody(req.body)?.password);
+			return json(res, result.status, result.body);
+		}
+
+		if (pathname === "/api/letters/completion-password/status" && method === "GET") {
+			return json(res, 200, { passwordProtectedCompletion: true });
+		}
+
 		// 관리자: 학년도별 넘버링 시작번호 저장
 		if (pathname === "/api/admin-settings/letter-start" && method === "POST") {
 			if (!(await isAdminRequest(req))) return json(res, 403, { error: "Unauthorized" });
@@ -797,13 +852,8 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 		const letterCompleteMatch = pathname.match(/^\/api\/letters\/(\d+)\/complete$/);
 		if (letterCompleteMatch && method === "PATCH") {
 			const body = parseBody(req.body);
-			const completed = body?.completed !== false;
-			const { error } = await supabase
-				.from("home_letters")
-				.update({ is_completed: completed, completed_at: completed ? new Date().toISOString() : null } as never)
-				.eq("id", Number(letterCompleteMatch[1]));
-			if (error) return json(res, 500, { error: error.message });
-			return json(res, 200, { success: true });
+			const result = await completeLetter(supabase, Number(letterCompleteMatch[1]), body?.completed, body?.password);
+			return json(res, result.status, result.body);
 		}
 
 		const letterDeleteMatch = pathname.match(/^\/api\/letters\/([^/]+)$/);

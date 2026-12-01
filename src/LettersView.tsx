@@ -99,6 +99,9 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
   const [listMode, setListMode] = useState<'active' | 'completed'>('active');
   const [page, setPage] = useState(1);
   const [completingId, setCompletingId] = useState<number | null>(null);
+  const [completionRequest, setCompletionRequest] = useState<{ item: LetterEntry; completed: boolean } | null>(null);
+  const [completionPassword, setCompletionPassword] = useState('');
+  const [completionError, setCompletionError] = useState('');
   const activeItems = useMemo(() => sortedItems.filter((x) => !x.is_completed), [sortedItems]);
   const completedItems = useMemo(() => sortedItems.filter((x) => x.is_completed), [sortedItems]);
   const listItems = listMode === 'active' ? activeItems : completedItems;
@@ -111,25 +114,44 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
     setPage(1);
   };
 
-  const handleToggleComplete = async (item: LetterEntry, completed: boolean) => {
-    const label = `${item.school_year}년 ${formatNo(item.letter_no)}번 「${item.title}」`;
-    if (!window.confirm(completed ? `${label}을(를) 완료처리할까요?` : `${label}의 완료를 취소할까요?`)) return;
+  const handleToggleComplete = (item: LetterEntry, completed: boolean) => {
+    setCompletionPassword('');
+    setCompletionError('');
+    setCompletionRequest({ item, completed });
+  };
+
+  const submitCompletion = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!completionRequest || completingId !== null) return;
+    if (!/^[0-9]{3}$/.test(completionPassword)) {
+      setCompletionError('암호는 숫자 3자리로 입력해 주세요.');
+      return;
+    }
+    const { item, completed } = completionRequest;
     setCompletingId(item.id);
+    setCompletionError('');
     try {
+      const status = await fetch('/api/letters/completion-password/status', { cache: 'no-store' });
+      if (!status.ok || (await status.json()).passwordProtectedCompletion !== true) {
+        setCompletionError('서버의 완료처리 암호 기능을 사용할 수 없습니다. 관리자에게 문의해 주세요.');
+        return;
+      }
       const res = await fetch(`/api/letters/${item.id}/complete`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ completed }),
+        body: JSON.stringify({ completed, password: completionPassword }),
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        alert('처리 실패: ' + (body.error || `HTTP ${res.status}`));
+        setCompletionError(body.error || `처리 실패: HTTP ${res.status}`);
         return;
       }
+      setCompletionRequest(null);
+      setCompletionPassword('');
       await fetchItems();
     } catch (err) {
       console.error('Failed to toggle letter completion', err);
-      alert('처리 중 오류가 발생했습니다. 네트워크 연결을 확인해 주세요.');
+      setCompletionError('처리 중 오류가 발생했습니다. 네트워크 연결을 확인해 주세요.');
     } finally {
       setCompletingId(null);
     }
@@ -440,6 +462,23 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
         </div>
       </div>
 
+      {completionRequest && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
+          <form role="dialog" aria-modal="true" aria-labelledby="completion-password-title" onSubmit={submitCompletion} className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+            <h3 id="completion-password-title" className="text-lg font-bold text-[#0f172a]">담당자만 처리할 수 있습니다. 암호를 입력하세요</h3>
+            <p className="text-sm text-slate-500">{completionRequest.item.title} · {completionRequest.completed ? '완료처리' : '완료 취소'}</p>
+            <label htmlFor="completion-password" className={labelClass}>암호 (숫자 3자리)</label>
+            <input id="completion-password" type="password" inputMode="numeric" autoComplete="off" autoFocus maxLength={3}
+              value={completionPassword} onChange={(e) => setCompletionPassword(e.target.value.replace(/[^0-9]/g, ''))} className={inputClass} />
+            {completionError && <p role="alert" className="text-sm text-red-600">{completionError}</p>}
+            <div className="flex gap-3">
+              <button type="button" disabled={completingId !== null} onClick={() => { setCompletionRequest(null); setCompletionPassword(''); }} className="flex-1 rounded-xl border border-slate-300 px-4 py-3 font-bold">취소</button>
+              <button type="submit" disabled={completingId !== null} className="flex-1 rounded-xl bg-blue-500 px-4 py-3 font-bold text-white disabled:opacity-50">{completingId !== null ? '처리 중...' : '확인'}</button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* 등록 / 수정 */}
       <AnimatePresence>
         {form && (
@@ -611,6 +650,56 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
 };
 
 export default LettersView;
+
+export const LetterCompletionPasswordSetting: React.FC<{ adminToken: string }> = ({ adminToken }) => {
+  const [password, setPassword] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const handleSave = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!/^[0-9]{3}$/.test(password)) {
+      alert('암호는 숫자 3자리로 입력해 주세요.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await fetch('/api/admin-settings/letter-completion-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({ password }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert('저장 실패: ' + (body.error || `HTTP ${res.status}`));
+        return;
+      }
+      setPassword('');
+      alert('가정통신문 완료처리 암호를 저장했습니다.');
+    } catch (error) {
+      console.error('Failed to save letter completion password', error);
+      alert('저장 중 오류가 발생했습니다. 네트워크 연결을 확인해 주세요.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSave} className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] overflow-hidden">
+      <div className="p-6 border-b border-[#e2e8f0] bg-[#f8fafc]">
+        <h2 className="text-xl font-bold text-[#0f172a]">가정통신문 완료처리 암호</h2>
+      </div>
+      <div className="p-6 space-y-4">
+        <p className="text-sm text-[#64748b]">완료처리와 완료 취소 시 매번 입력할 숫자 3자리 암호를 설정합니다.</p>
+        <label htmlFor="letter-completion-setting" className={labelClass}>새 암호 (숫자 3자리)</label>
+        <input id="letter-completion-setting" type="password" inputMode="numeric" autoComplete="new-password" maxLength={3}
+          value={password} onChange={(e) => setPassword(e.target.value.replace(/[^0-9]/g, ''))} className={inputClass} />
+        <button type="submit" disabled={saving} className="w-full rounded-xl bg-[#3b82f6] px-6 py-3 font-bold text-white disabled:opacity-50">
+          {saving ? '저장 중...' : '완료처리 암호 저장'}
+        </button>
+      </div>
+    </form>
+  );
+};
 
 /** 관리자 화면: 학년도별 가정통신문 넘버링 시작번호 설정 */
 export const LetterNumberSetting: React.FC<{ adminToken: string }> = ({ adminToken }) => {
