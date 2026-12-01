@@ -11,6 +11,7 @@ import BroadcastView from './BroadcastView';
 import TimetableView from './TimetableView';
 import LettersView, { LetterNumberSetting } from './LettersView';
 import AdminScheduleExport from './AdminScheduleExport';
+import AdminRangeDelete from './AdminRangeDelete';
 import { 
   ChevronLeft, 
   ChevronRight, 
@@ -2498,6 +2499,9 @@ export default function App() {
                   </button>
                 </div>
               </div>
+
+              {/* 기간별 데이터 삭제 (수리신청·방송사용신청·가정통신문) */}
+              <AdminRangeDelete adminToken={adminToken} />
 
               {/* Department Management */}
               <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] overflow-hidden">

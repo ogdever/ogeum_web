@@ -687,6 +687,52 @@ app.post("/api/attachments/bulk-delete", asyncHandler(async (req, res) => {
   res.json({ success: true, ...result });
 }));
 
+// ── 관리자: 기간별 데이터 조회/삭제 (수리신청·방송사용신청·가정통신문, 완료 여부 무관) ──
+const RANGE_TARGETS: Record<string, { table: string; dateColumn: string; columns: string }> = {
+  repairs: { table: "repairs", dateColumn: "date", columns: "id, date, content, location, applicant, is_completed" },
+  broadcasts: { table: "broadcasts", dateColumn: "broadcast_date", columns: "id, broadcast_date, period, dept_name, applicant, event_name, is_completed" },
+  letters: { table: "home_letters", dateColumn: "issue_date", columns: "id, issue_date, school_year, letter_no, title, publisher, is_completed" },
+};
+
+const parseRangeInput = (input: any) => {
+  const target = RANGE_TARGETS[String(input?.type || "")];
+  const start = String(input?.start || "").trim();
+  const end = String(input?.end || "").trim();
+  if (!target) return { error: "삭제 대상을 확인해 주세요." };
+  if (!parseDateOnly(start) || !parseDateOnly(end)) return { error: "기간을 YYYY-MM-DD 형식으로 선택해 주세요." };
+  if (start > end) return { error: "시작일은 종료일보다 늦을 수 없습니다." };
+  return { target, start, end };
+};
+
+app.get("/api/admin/range-data", asyncHandler(async (req, res) => {
+  if (!(await isAdminRequest(req))) return res.status(403).json({ error: "Unauthorized" });
+  const { target, start, end, error: inputError } = parseRangeInput(req.query);
+  if (!target) return res.status(400).json({ error: inputError });
+  const { data, error } = await getSupabase()
+    .from(target.table)
+    .select(target.columns)
+    .gte(target.dateColumn, start)
+    .lte(target.dateColumn, end)
+    .order(target.dateColumn, { ascending: true })
+    .order("id", { ascending: true });
+  if (error) return res.status(500).json({ error: error.message });
+  res.json(data || []);
+}));
+
+app.post("/api/admin/range-delete", asyncHandler(async (req, res) => {
+  if (!(await isAdminRequest(req))) return res.status(403).json({ error: "Unauthorized" });
+  const { target, start, end, error: inputError } = parseRangeInput(req.body);
+  if (!target) return res.status(400).json({ error: inputError });
+  const { data, error } = await getSupabase()
+    .from(target.table)
+    .delete()
+    .gte(target.dateColumn, start)
+    .lte(target.dateColumn, end)
+    .select("id");
+  if (error) return res.status(500).json({ error: error.message });
+  res.json({ success: true, deletedCount: (data || []).length });
+}));
+
 app.get("/api/schedules", asyncHandler(async (req, res) => {
   const supabase = getSupabase();
   const start = String(req.query.start || "").trim();

@@ -424,6 +424,23 @@ const parseBody = (body: unknown) => {
 	return {} as Record<string, any>;
 };
 
+// ── 관리자: 기간별 데이터 조회/삭제 (수리신청·방송사용신청·가정통신문, 완료 여부 무관) ──
+const RANGE_TARGETS: Record<string, { table: string; dateColumn: string; columns: string }> = {
+	repairs: { table: "repairs", dateColumn: "date", columns: "id, date, content, location, applicant, is_completed" },
+	broadcasts: { table: "broadcasts", dateColumn: "broadcast_date", columns: "id, broadcast_date, period, dept_name, applicant, event_name, is_completed" },
+	letters: { table: "home_letters", dateColumn: "issue_date", columns: "id, issue_date, school_year, letter_no, title, publisher, is_completed" },
+};
+
+const parseRangeInput = (input: { type?: unknown; start?: unknown; end?: unknown }) => {
+	const target = RANGE_TARGETS[String(input?.type || "")];
+	const start = String(input?.start || "").trim();
+	const end = String(input?.end || "").trim();
+	if (!target) return { error: "삭제 대상을 확인해 주세요." };
+	if (!parseDateOnly(start) || !parseDateOnly(end)) return { error: "기간을 YYYY-MM-DD 형식으로 선택해 주세요." };
+	if (start > end) return { error: "시작일은 종료일보다 늦을 수 없습니다." };
+	return { target, start, end };
+};
+
 const json = (res: ApiResponse, statusCode: number, body: unknown) => {
 	res.status(statusCode).json(body);
 };
@@ -498,6 +515,39 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 
 			const result = await bulkDeleteAttachmentsByToday(today);
 			return json(res, 200, { success: true, ...result });
+		}
+
+		if (pathname === "/api/admin/range-data" && method === "GET") {
+			if (!(await isAdminRequest(req))) return json(res, 403, { error: "Unauthorized" });
+			const { target, start, end, error: inputError } = parseRangeInput({
+				type: url.searchParams.get("type"),
+				start: url.searchParams.get("start"),
+				end: url.searchParams.get("end"),
+			});
+			if (!target) return json(res, 400, { error: inputError });
+			const { data, error } = await supabase
+				.from(target.table)
+				.select(target.columns)
+				.gte(target.dateColumn, start)
+				.lte(target.dateColumn, end)
+				.order(target.dateColumn, { ascending: true })
+				.order("id", { ascending: true });
+			if (error) return json(res, 500, { error: error.message });
+			return json(res, 200, data || []);
+		}
+
+		if (pathname === "/api/admin/range-delete" && method === "POST") {
+			if (!(await isAdminRequest(req))) return json(res, 403, { error: "Unauthorized" });
+			const { target, start, end, error: inputError } = parseRangeInput(parseBody(req.body));
+			if (!target) return json(res, 400, { error: inputError });
+			const { data, error } = await supabase
+				.from(target.table)
+				.delete()
+				.gte(target.dateColumn, start)
+				.lte(target.dateColumn, end)
+				.select("id");
+			if (error) return json(res, 500, { error: error.message });
+			return json(res, 200, { success: true, deletedCount: (data || []).length });
 		}
 
 		// Admin login — Supabase Auth(Authentication > Users)의 이메일/비밀번호로 인증
