@@ -905,7 +905,9 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
                     {[...BROADCAST_PREP_ITEMS, PREP_ALL].map((item) => {
                       const allSelected = form.prepItems.includes(PREP_ALL);
                       const checked = form.prepItems.includes(item);
-                      const disabled = item !== PREP_ALL && allSelected;
+                      // 마이크 1개 / 마이크 2개는 둘 중 하나만 선택
+                      const otherMic = item === '마이크 1개' ? '마이크 2개' : item === '마이크 2개' ? '마이크 1개' : '';
+                      const disabled = (item !== PREP_ALL && allSelected) || (otherMic !== '' && form.prepItems.includes(otherMic));
                       return (
                         <label
                           key={item}

@@ -151,6 +151,7 @@ const normalizeBroadcastInput = (body: any): { data?: Record<string, string | nu
 	// 방송준비 필요사항 체크: "전체" 또는 항목들을 쉼표로 연결 (빈 값 = 선택 없음)
 	const rawPrep: string[] = Array.isArray(body?.prep_items) ? body.prep_items.map((x: unknown) => String(x)) : [];
 	if (rawPrep.some((x) => x !== "전체" && !BROADCAST_PREP_ITEMS.includes(x))) return { error: "방송준비 필요사항을 확인해 주세요." };
+	if (rawPrep.includes("마이크 1개") && rawPrep.includes("마이크 2개")) return { error: "마이크는 1개 또는 2개 중 하나만 선택해 주세요." };
 	const prep_items = rawPrep.includes("전체") ? "전체" : BROADCAST_PREP_ITEMS.filter((x) => rawPrep.includes(x)).join(",");
 	return { data: { ...data, prep_items, request_date: data.request_date || null } };
 };
