@@ -189,6 +189,10 @@ export default function App() {
   const [isSavingEntryPassword, setIsSavingEntryPassword] = useState(false);
   const [isBulkDeletingAttachments, setIsBulkDeletingAttachments] = useState(false);
   const [isSchedulePrintModalOpen, setIsSchedulePrintModalOpen] = useState(false);
+  // 기자재 수리 출력: 기간 선택 (신청 날짜 기준)
+  const [isRepairPrintModalOpen, setIsRepairPrintModalOpen] = useState(false);
+  const [repairPrintStart, setRepairPrintStart] = useState('');
+  const [repairPrintEnd, setRepairPrintEnd] = useState('');
   const [printStartDate, setPrintStartDate] = useState(formatDate(new Date(new Date().getFullYear(), new Date().getMonth(), 1)));
   const [printEndDate, setPrintEndDate] = useState(formatDate(new Date()));
   const [printSchedules, setPrintSchedules] = useState<ScheduleEntry[]>([]);
@@ -380,11 +384,33 @@ export default function App() {
     }
   };
 
+  const getRepairsInPrintRange = () =>
+    repairs
+      .filter((repair) => repair.date >= repairPrintStart && repair.date <= repairPrintEnd)
+      .sort((a, b) => (a.date === b.date ? Number(a.id || 0) - Number(b.id || 0) : a.date.localeCompare(b.date)));
+
+  const handleOpenRepairPrintModal = () => {
+    const today = new Date();
+    setRepairPrintStart(formatDate(new Date(today.getFullYear(), today.getMonth(), 1)));
+    setRepairPrintEnd(formatDate(new Date(today.getFullYear(), today.getMonth() + 1, 0)));
+    setIsRepairPrintModalOpen(true);
+  };
+
   const handlePrintRepairs = () => {
-    if (repairs.length === 0) {
-      alert("출력할 수리신청 내역이 없습니다.");
+    if (!repairPrintStart || !repairPrintEnd) {
+      alert("출력 기간을 선택해 주세요.");
       return;
     }
+    if (repairPrintStart > repairPrintEnd) {
+      alert("시작일은 종료일보다 늦을 수 없습니다.");
+      return;
+    }
+    const printRepairs = getRepairsInPrintRange();
+    if (printRepairs.length === 0) {
+      alert("해당 기간에 출력할 수리신청 내역이 없습니다.");
+      return;
+    }
+    setIsRepairPrintModalOpen(false);
 
     const printWindow = window.open('', '_blank', 'width=1024,height=768');
     if (!printWindow) {
@@ -392,7 +418,7 @@ export default function App() {
       return;
     }
 
-    const rowsHtml = repairs
+    const rowsHtml = printRepairs
       .map(
         (repair) => `
           <tr>
@@ -452,7 +478,7 @@ export default function App() {
         </head>
         <body>
           <h1>기자재 수리신청 현황</h1>
-          <p>출력일: ${escapeHtml(formatDate(new Date()).replace(/-/g, '.'))}</p>
+          <p>기간: ${escapeHtml(repairPrintStart.replace(/-/g, '.'))} ~ ${escapeHtml(repairPrintEnd.replace(/-/g, '.'))} · 총 ${printRepairs.length}건 · 출력일: ${escapeHtml(formatDate(new Date()).replace(/-/g, '.'))}</p>
           <table>
             <thead>
               <tr>
@@ -1534,7 +1560,7 @@ export default function App() {
             <span className="ml-0.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs">{completedRepairs.length}</span>
           </button>
           <button
-            onClick={handlePrintRepairs}
+            onClick={handleOpenRepairPrintModal}
             className="bg-white text-[#0f172a] px-6 py-3 rounded-xl font-bold border border-slate-300 hover:bg-slate-100 transition-all flex items-center gap-2"
           >
             <Printer size={18} />
@@ -1556,6 +1582,75 @@ export default function App() {
 
   const renderModals = () => (
     <>
+      {/* 기자재 수리 출력: 기간 선택 */}
+      <AnimatePresence>
+        {isRepairPrintModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-white rounded-3xl shadow-2xl border border-[#e2e8f0] w-full max-w-md overflow-hidden"
+            >
+              <div className="p-6 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
+                <div className="flex items-center gap-3">
+                  <div className="bg-blue-50 p-2 rounded-xl text-blue-600">
+                    <Printer size={20} />
+                  </div>
+                  <h3 className="text-xl font-bold text-[#0f172a]">기자재 수리신청 출력</h3>
+                </div>
+                <button onClick={() => setIsRepairPrintModalOpen(false)} className="text-[#94a3b8] hover:text-[#1e293b]">
+                  <X size={24} />
+                </button>
+              </div>
+              <div className="p-6 space-y-5">
+                <p className="text-sm text-slate-500">신청 날짜 기준으로 기간 안의 모든 수리신청을 출력합니다. (완료된 수리건 포함)</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <label className="block text-sm font-bold text-[#475569]">시작일</label>
+                    <input
+                      type="date"
+                      value={repairPrintStart}
+                      onChange={(e) => setRepairPrintStart(e.target.value)}
+                      className="w-full px-4 py-3 rounded-xl border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] outline-none"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="block text-sm font-bold text-[#475569]">종료일</label>
+                    <input
+                      type="date"
+                      value={repairPrintEnd}
+                      onChange={(e) => setRepairPrintEnd(e.target.value)}
+                      className="w-full px-4 py-3 rounded-xl border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] outline-none"
+                    />
+                  </div>
+                </div>
+                <p className="text-sm font-bold text-[#0f172a]">
+                  {repairPrintStart && repairPrintEnd && repairPrintStart <= repairPrintEnd
+                    ? `조회 결과: ${getRepairsInPrintRange().length}건`
+                    : '기간을 올바르게 선택해 주세요.'}
+                </p>
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => setIsRepairPrintModalOpen(false)}
+                    className="flex-1 px-6 py-3 rounded-xl font-bold border border-[#e2e8f0] text-[#64748b] hover:bg-[#f8fafc] transition-colors"
+                  >
+                    취소
+                  </button>
+                  <button
+                    onClick={handlePrintRepairs}
+                    className="flex-1 px-6 py-3 rounded-xl font-bold bg-[#0f172a] text-white hover:bg-[#1e293b] transition-colors flex items-center justify-center gap-2"
+                  >
+                    <Printer size={18} />
+                    출력하기
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
       {/* Password Modal */}
       <AnimatePresence>
         {isPasswordModalOpen && (
