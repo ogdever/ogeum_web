@@ -24,6 +24,8 @@ export default function PasswordGuard({ onUnlock }: PasswordGuardProps) {
   }, []);
 
   const checkPasswordRequirement = async () => {
+    setError('');
+    setIsLoading(true);
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 5000);
@@ -147,7 +149,15 @@ export default function PasswordGuard({ onUnlock }: PasswordGuardProps) {
   }
 
   if (!requiresPassword) {
-    return null;
+    if (!error) return null;
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-900 to-slate-800 flex items-center justify-center p-4">
+        <div className="text-center text-white">
+          <p role="alert">학교 서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.</p>
+          <button onClick={checkPasswordRequirement} className="mt-4 rounded-lg bg-blue-600 px-4 py-2 font-bold">다시 연결</button>
+        </div>
+      </div>
+    );
   }
 
   return (

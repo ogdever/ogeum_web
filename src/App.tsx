@@ -2662,16 +2662,17 @@ export default function App() {
                       transition={{ delay: idx * 0.1 }}
                       key={idx}
                       onClick={() => handleDownloadFile(item.file_data, item.file_name)}
-                      className="flex items-center gap-3 p-3 bg-white border border-[#e2e8f0] rounded-xl hover:border-[#3b82f6] hover:shadow-sm transition-all group"
+                      title={item.file_name}
+                      className="flex w-full min-w-0 overflow-hidden text-left items-center gap-3 p-3 bg-white border border-[#e2e8f0] rounded-xl hover:border-[#3b82f6] hover:shadow-sm transition-all group"
                     >
-                      <div className="bg-blue-50 p-2 rounded-lg text-[#3b82f6] group-hover:bg-[#3b82f6] group-hover:text-white transition-colors">
+                      <div className="shrink-0 bg-blue-50 p-2 rounded-lg text-[#3b82f6] group-hover:bg-[#3b82f6] group-hover:text-white transition-colors">
                         <FileText size={16} />
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-xs font-bold text-[#0f172a] truncate">{item.file_name}</p>
                         <p className="text-[10px] text-[#64748b]">{item.dept_name}</p>
                       </div>
-                      <Download size={14} className="text-[#94a3b8] group-hover:text-[#3b82f6]" />
+                      <Download size={14} className="shrink-0 text-[#94a3b8] group-hover:text-[#3b82f6]" />
                     </motion.button>
                   ))
                 )}
@@ -2682,7 +2683,7 @@ export default function App() {
           {/* Right: Schedule Display */}
           <div>
             <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] min-h-[500px] flex flex-col">
-              <div className="p-6 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
+              <div className="px-6 py-[9.5px] border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
                 <div className="flex items-center gap-3">
                   <div className="bg-white p-2 rounded-lg border border-[#e2e8f0] shadow-sm">
                     <Clock size={20} className="text-[#3b82f6]" />
@@ -2707,7 +2708,7 @@ export default function App() {
                     <p className="text-lg">등록된 일정이 없습니다.</p>
                   </div>
                 ) : (
-                  <div className="space-y-8">
+                  <div className="space-y-3">
                     {schedules.map((item) => (
                       <motion.div 
                         initial={{ opacity: 0, y: 10 }}
@@ -2733,10 +2734,11 @@ export default function App() {
                                   key={`${attachment.file_name}-${idx}`}
                                   type="button"
                                   onClick={() => handleDownloadFile(attachment.file_data, attachment.file_name)}
-                                  className="inline-flex items-center gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors"
+                                  title={attachment.file_name}
+                                  className="inline-flex max-w-full min-w-0 items-center gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors"
                                 >
-                                  <Download size={14} />
-                                  {attachment.file_name}
+                                  <Download size={14} className="shrink-0" />
+                                  <span className="min-w-0 truncate">{attachment.file_name}</span>
                                 </button>
                               ))}
                             </div>
