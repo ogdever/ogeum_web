@@ -1308,11 +1308,11 @@ export default function App() {
           <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
           <button onClick={() => setView('broadcast')} className={`hover:text-[#0f172a] hover:scale-[1.2] transition-all duration-150 whitespace-nowrap ${view === 'broadcast' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>방송사용신청</button>
           <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
+          <button onClick={() => setView('letters')} className={`hover:text-[#0f172a] hover:scale-[1.2] transition-all duration-150 whitespace-nowrap ${view === 'letters' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>가정통신문 등록</button>
+          <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
           <button onClick={() => setView('meal')} className={`hover:text-[#0f172a] hover:scale-[1.2] transition-all duration-150 whitespace-nowrap ${view === 'meal' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>금주의 급식</button>
           <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
           <button onClick={() => setView('academic')} className={`hover:text-[#0f172a] hover:scale-[1.2] transition-all duration-150 whitespace-nowrap ${view === 'academic' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>학사력</button>
-          <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
-          <button onClick={() => setView('letters')} className={`hover:text-[#0f172a] hover:scale-[1.2] transition-all duration-150 whitespace-nowrap ${view === 'letters' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>가정통신문 등록</button>
         </nav>
         <div className="bg-white px-4 py-2 rounded-xl shadow-sm border border-[#e2e8f0] flex items-center gap-2">
           <CalendarIcon size={18} className="text-[#3b82f6]" />
