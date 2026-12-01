@@ -86,7 +86,7 @@ create table if not exists public.broadcasts (
   applicant text not null,                 -- 신청자 성함
   event_name text not null,                -- 행사명(교육명)과 사유
   broadcast_date date not null,            -- 방송일자
-  period text not null,                    -- 교시 (조회시간, 1~4교시, 점심시간, 5~7교시, 종례시간)
+  period text not null,                    -- 교시 (복수 선택 시 "조회, 1교시" 형식. 조회, 1~4교시, 점심시간, 5~7교시, 종례)
   location text not null,                  -- 장소 (1층 방송실/소강당/대강당/운동장/기타: ...)
   notes text not null default '',          -- 방송준비 필요사항 및 기타
   created_at timestamptz not null default now()

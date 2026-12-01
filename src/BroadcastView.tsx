@@ -30,7 +30,16 @@ const PAGE_SIZE = 15;
  * - [출력하기]는 기간을 골라 전체 내용을 인쇄
  */
 
-export const BROADCAST_PERIODS = ['조회시간', '1교시', '2교시', '3교시', '4교시', '점심시간', '5교시', '6교시', '7교시', '종례시간'];
+export const BROADCAST_PERIODS = ['조회', '1교시', '2교시', '3교시', '4교시', '점심시간', '5교시', '6교시', '7교시', '종례'];
+/** 예전 교시 이름 → 현재 이름 */
+const LEGACY_PERIOD_NAMES: Record<string, string> = { 조회시간: '조회', 종례시간: '종례' };
+/** "조회, 1교시" → ['조회', '1교시'] (예전 이름도 변환) */
+const parsePeriods = (value: string) =>
+  (value || '')
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => LEGACY_PERIOD_NAMES[p] || p);
 export const BROADCAST_LOCATIONS = ['1층 방송실', '소강당', '대강당', '운동장', '기타'];
 /** 방송준비 필요사항 (체크박스). '전체'를 고르면 나머지는 비활성화 */
 export const BROADCAST_PREP_ITEMS = ['마이크 1개', '마이크 2개', 'PPT교육', '동영상 교육', '부스용 카메라', '빔프로젝터', '노트북', '리허설 여부'];
@@ -74,12 +83,13 @@ export type BroadcastEntry = {
 
 type FormState = {
   id?: number;
-  deptChoice: string;
-  deptEtc: string;
+  // 부서 선택은 없앴지만, 예전 신청을 수정할 때 기존 부서 값을 유지한다
+  dept_code: string;
+  dept_name: string;
   applicant: string;
   event_name: string;
   broadcast_date: string;
-  period: string;
+  periods: string[];
   locationChoice: string;
   locationEtc: string;
   prepItems: string[];
@@ -108,7 +118,7 @@ const getRequestDate = (entry: BroadcastEntry) => {
 };
 
 const periodIndex = (period: string) => {
-  const idx = BROADCAST_PERIODS.indexOf(period);
+  const idx = BROADCAST_PERIODS.indexOf(parsePeriods(period)[0] ?? '');
   return idx === -1 ? 99 : idx;
 };
 
@@ -121,12 +131,12 @@ const escapeHtml = (value: string) =>
     .replace(/'/g, '&#39;');
 
 const emptyForm = (): FormState => ({
-  deptChoice: '',
-  deptEtc: '',
+  dept_code: '',
+  dept_name: '',
   applicant: '',
   event_name: '',
   broadcast_date: toDateString(new Date()),
-  period: '',
+  periods: [],
   locationChoice: '',
   locationEtc: '',
   prepItems: [],
@@ -136,15 +146,14 @@ const emptyForm = (): FormState => ({
 
 const toForm = (entry: BroadcastEntry): FormState => {
   const isEtc = entry.location.startsWith('기타');
-  const isDeptEtc = !BROADCAST_DEPARTMENTS.includes(entry.dept_name) || entry.dept_name.startsWith('기타');
   return {
     id: entry.id,
-    deptChoice: isDeptEtc ? '기타' : entry.dept_name,
-    deptEtc: isDeptEtc ? entry.dept_name.replace(/^기타:?\s*/, '') : '',
+    dept_code: entry.dept_code || '',
+    dept_name: entry.dept_name || '',
     applicant: entry.applicant,
     event_name: entry.event_name,
     broadcast_date: entry.broadcast_date,
-    period: entry.period,
+    periods: parsePeriods(entry.period),
     locationChoice: isEtc ? '기타' : entry.location,
     locationEtc: isEtc ? entry.location.replace(/^기타:?\s*/, '') : '',
     prepItems: (entry.prep_items || '').split(',').filter(Boolean),
@@ -275,13 +284,10 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
     e.preventDefault();
     if (!form) return;
 
-    if (!form.deptChoice) return alert('부서를 선택해 주세요.');
-    if (form.deptChoice === '기타' && !form.deptEtc.trim()) return alert('기타 부서명을 입력해 주세요.');
-    const deptName = form.deptChoice === '기타' ? `기타: ${form.deptEtc.trim()}` : form.deptChoice;
     if (!form.applicant.trim()) return alert('성함을 입력해 주세요.');
     if (!form.event_name.trim()) return alert('행사명과 사유를 입력해 주세요.');
     if (!form.broadcast_date) return alert('방송일자를 선택해 주세요.');
-    if (!form.period) return alert('교시를 선택해 주세요.');
+    if (form.periods.length === 0) return alert('교시를 선택해 주세요.');
     if (!form.locationChoice) return alert('장소를 선택해 주세요.');
     if (form.locationChoice === '기타' && !form.locationEtc.trim()) return alert('기타 장소를 입력해 주세요.');
     if (!form.request_date) return alert('신청일자를 선택해 주세요.');
@@ -295,12 +301,12 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: form.id,
-          dept_code: form.deptChoice,
-          dept_name: deptName,
+          dept_code: form.dept_code,
+          dept_name: form.dept_name,
           applicant: form.applicant.trim(),
           event_name: form.event_name.trim(),
           broadcast_date: form.broadcast_date,
-          period: form.period,
+          period: BROADCAST_PERIODS.filter((p) => form.periods.includes(p)).join(', '),
           location,
           prep_items: form.prepItems.includes(PREP_ALL) ? [PREP_ALL] : form.prepItems,
           notes: form.notes.trim(),
@@ -373,7 +379,6 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
           번호: i + 1,
           방송일자: formatBroadcastDate(r.broadcast_date),
           교시: r.period,
-          부서: r.dept_name,
           신청자: r.applicant,
           '행사명(교육명)과 사유': r.event_name,
           장소: r.location,
@@ -383,7 +388,7 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
           방송완료: r.is_completed ? '완료' : '',
         }));
       const worksheet = XLSX.utils.json_to_sheet(rows);
-      worksheet['!cols'] = [{ wch: 6 }, { wch: 16 }, { wch: 10 }, { wch: 16 }, { wch: 10 }, { wch: 50 }, { wch: 16 }, { wch: 30 }, { wch: 40 }, { wch: 16 }, { wch: 10 }];
+      worksheet['!cols'] = [{ wch: 6 }, { wch: 16 }, { wch: 16 }, { wch: 10 }, { wch: 50 }, { wch: 16 }, { wch: 30 }, { wch: 40 }, { wch: 16 }, { wch: 10 }];
       const workbook = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(workbook, worksheet, '방송사용신청');
       XLSX.writeFile(workbook, `방송사용신청_${today.replace(/-/g, '')}.xlsx`);
@@ -431,7 +436,6 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
               <td class="c">${i + 1}</td>
               <td class="nowrap">${escapeHtml(formatBroadcastDate(r.broadcast_date))}</td>
               <td class="nowrap">${escapeHtml(r.period)}</td>
-              <td>${escapeHtml(r.dept_name)}</td>
               <td>${escapeHtml(r.applicant)}</td>
               <td class="pre">${escapeHtml(r.event_name)}</td>
               <td>${escapeHtml(r.location)}</td>
@@ -472,10 +476,9 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
         <tr>
           <th style="width:4%">번호</th>
           <th style="width:10%">방송일자</th>
-          <th style="width:6%">교시</th>
-          <th style="width:10%">부서</th>
+          <th style="width:10%">교시</th>
           <th style="width:7%">신청자</th>
-          <th style="width:20%">행사명(교육명)과 사유</th>
+          <th style="width:26%">행사명(교육명)과 사유</th>
           <th style="width:9%">장소</th>
           <th style="width:13%">방송준비</th>
           <th style="width:12%">기타 사항</th>
@@ -540,8 +543,7 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
               <thead className="sticky top-0 z-10">
                 <tr className="bg-slate-50 border-b border-slate-100">
                   <th className="w-[150px] px-5 py-3 text-xs font-bold text-slate-500">방송일자</th>
-                  <th className="w-[90px] px-3 py-3 text-xs font-bold text-slate-500">교시</th>
-                  <th className="w-[130px] px-3 py-3 text-xs font-bold text-slate-500">부서</th>
+                  <th className="w-[140px] px-3 py-3 text-xs font-bold text-slate-500">교시</th>
                   <th className="px-3 py-3 text-xs font-bold text-slate-500">행사명</th>
                   <th className="w-[130px] px-3 py-3 text-xs font-bold text-slate-500">장소</th>
                   <th className="w-[90px] px-3 py-3 text-xs font-bold text-slate-500">신청자</th>
@@ -559,7 +561,7 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
                     <React.Fragment key={item.id}>
                     {isFirstPast && (
                       <tr className="bg-slate-50">
-                        <td colSpan={7} className="px-5 py-2 text-xs font-bold text-slate-400">지난 신청</td>
+                        <td colSpan={6} className="px-5 py-2 text-xs font-bold text-slate-400">지난 신청</td>
                       </tr>
                     )}
                     <tr
@@ -572,8 +574,7 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
                           <span className="ml-1.5 text-[10px] font-bold text-white bg-[#3b82f6] px-1.5 py-0.5 rounded">오늘</span>
                         )}
                       </td>
-                      <td className="px-3 py-3 text-sm whitespace-nowrap">{item.period}</td>
-                      <td className="px-3 py-3 text-sm truncate">{item.dept_name}</td>
+                      <td className="px-3 py-3 text-sm truncate" title={item.period}>{item.period}</td>
                       <td className={`px-3 py-3 text-sm truncate ${isPast ? '' : 'font-bold text-slate-900'}`}>{item.event_name}</td>
                       <td className="px-3 py-3 text-sm truncate">{item.location}</td>
                       <td className="px-3 py-3 text-sm truncate">{item.applicant}</td>
@@ -717,7 +718,8 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
                 {[
                   { icon: <CalendarIcon size={14} />, label: '방송일자', value: formatBroadcastDate(detail.broadcast_date) },
                   { icon: <Clock size={14} />, label: '교시', value: detail.period },
-                  { icon: <Building2 size={14} />, label: '부서', value: detail.dept_name },
+                  // 부서는 예전 신청에만 있으므로 값이 있을 때만 보여준다
+                  ...(detail.dept_name ? [{ icon: <Building2 size={14} />, label: '부서', value: detail.dept_name }] : []),
                   { icon: <User size={14} />, label: '신청자', value: detail.applicant },
                   { icon: <MapPin size={14} />, label: '장소', value: detail.location },
                   { icon: <FileText size={14} />, label: '행사명(교육명)과 사유', value: detail.event_name },
@@ -792,34 +794,7 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
 
               <form onSubmit={handleSave} className="p-6 space-y-6 overflow-y-auto">
                 <div className="space-y-2">
-                  <label className={labelClass}>1. 부서를 선택해 주세요 <Required /></label>
-                  <select
-                    value={form.deptChoice}
-                    onChange={(e) => setForm({ ...form, deptChoice: e.target.value })}
-                    className={inputClass}
-                  >
-                    <option value="">부서 선택</option>
-                    {BROADCAST_DEPARTMENTS.map((name) => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-                  {form.deptChoice === '기타' && (
-                    <input
-                      type="text"
-                      value={form.deptEtc}
-                      onChange={(e) => setForm({ ...form, deptEtc: e.target.value })}
-                      placeholder="부서명을 입력하세요"
-                      maxLength={40}
-                      className={inputClass}
-                      autoFocus
-                    />
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <label className={labelClass}>2. 성함을 적어주세요. <Required /></label>
+                  <label className={labelClass}>1. 성함을 적어주세요. <Required /></label>
                   <input
                     type="text"
                     value={form.applicant}
@@ -831,7 +806,7 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
                 </div>
 
                 <div className="space-y-2">
-                  <label className={labelClass}>3. 행사명(교육명)과 사유를 작성해 주세요. <Required /></label>
+                  <label className={labelClass}>2. 행사명(교육명)과 사유를 작성해 주세요. <Required /></label>
                   <p className="text-xs text-slate-400">(예 : 아침 방송 교육, 입학식, 영화제)</p>
                   <textarea
                     value={form.event_name}
@@ -842,7 +817,7 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
                 </div>
 
                 <div className="space-y-2">
-                  <label className={labelClass}>4. 방송일자 및 교시를 선택해 주세요. <Required /></label>
+                  <label className={labelClass}>3. 방송일자 및 교시를 선택해 주세요. <Required /></label>
                   <div className="grid grid-cols-2 gap-3">
                     <input
                       type="date"
@@ -850,26 +825,41 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
                       onChange={(e) => setForm({ ...form, broadcast_date: e.target.value })}
                       className={inputClass}
                     />
-                    <select
-                      value={form.period}
-                      onChange={(e) => setForm({ ...form, period: e.target.value })}
-                      className={inputClass}
-                    >
-                      <option value="">교시 선택</option>
-                      {BROADCAST_PERIODS.map((p) => (
-                        <option key={p} value={p}>
-                          {p}
-                        </option>
-                      ))}
-                    </select>
                   </div>
                   {form.broadcast_date && (
                     <p className="text-xs text-slate-500">선택한 날짜: {formatBroadcastDate(form.broadcast_date)}</p>
                   )}
+                  <p className="text-xs text-slate-400">교시는 여러 개 선택할 수 있습니다.</p>
+                  <div className="grid grid-cols-5 gap-2">
+                    {BROADCAST_PERIODS.map((p) => {
+                      const checked = form.periods.includes(p);
+                      return (
+                        <label
+                          key={p}
+                          className={`flex items-center gap-2 px-3 py-3 rounded-xl border cursor-pointer whitespace-nowrap transition-colors ${
+                            checked ? 'border-[#3b82f6] bg-blue-50 text-[#1d4ed8] font-bold' : 'border-[#e2e8f0] hover:bg-slate-50'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) =>
+                              setForm({
+                                ...form,
+                                periods: e.target.checked ? [...form.periods, p] : form.periods.filter((x) => x !== p),
+                              })
+                            }
+                            className="accent-[#3b82f6]"
+                          />
+                          {p}
+                        </label>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div className="space-y-2">
-                  <label className={labelClass}>5. 방송이 필요한 장소를 선택해 주세요. <Required /></label>
+                  <label className={labelClass}>4. 방송이 필요한 장소를 선택해 주세요. <Required /></label>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {BROADCAST_LOCATIONS.map((loc) => (
                       <label
@@ -904,7 +894,7 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
                 </div>
 
                 <div className="space-y-2">
-                  <label className={labelClass}>6. 방송 준비에 필요한 사항을 모두 체크해 주세요.</label>
+                  <label className={labelClass}>5. 방송 준비에 필요한 사항을 모두 체크해 주세요.</label>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {[...BROADCAST_PREP_ITEMS, PREP_ALL].map((item) => {
                       const allSelected = form.prepItems.includes(PREP_ALL);
@@ -943,7 +933,7 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
                 </div>
 
                 <div className="space-y-2">
-                  <label className={labelClass}>7. 기타 사항이 있으시면 작성해 주세요.</label>
+                  <label className={labelClass}>6. 기타 사항이 있으시면 작성해 주세요.</label>
                   <textarea
                     value={form.notes}
                     onChange={(e) => setForm({ ...form, notes: e.target.value })}
@@ -954,7 +944,7 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
                 </div>
 
                 <div className="space-y-2">
-                  <label className={labelClass}>8. 신청일자를 선택해 주세요. <Required /></label>
+                  <label className={labelClass}>7. 신청일자를 선택해 주세요. <Required /></label>
                   <input
                     type="date"
                     value={form.request_date}

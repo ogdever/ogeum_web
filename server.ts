@@ -435,7 +435,7 @@ app.delete("/api/repairs/:id", asyncHandler(async (req, res) => {
 }));
 
 // ── 방송사용신청 ─────────────────────────────────────────────
-const BROADCAST_PERIODS = ["조회시간", "1교시", "2교시", "3교시", "4교시", "점심시간", "5교시", "6교시", "7교시", "종례시간"];
+const BROADCAST_PERIODS = ["조회", "1교시", "2교시", "3교시", "4교시", "점심시간", "5교시", "6교시", "7교시", "종례"];
 const BROADCAST_LOCATIONS = ["1층 방송실", "소강당", "대강당", "운동장"];
 const BROADCAST_PREP_ITEMS = ["마이크 1개", "마이크 2개", "PPT교육", "동영상 교육", "부스용 카메라", "빔프로젝터", "노트북", "리허설 여부"];
 const BROADCAST_COLUMNS = "id, dept_code, dept_name, applicant, event_name, broadcast_date, period, location, prep_items, notes, request_date, is_completed, completed_at, created_at";
@@ -448,16 +448,20 @@ const normalizeBroadcastInput = (body: any): { data?: Record<string, string | nu
     applicant: s(body?.applicant, 50),
     event_name: s(body?.event_name, 1000),
     broadcast_date: s(body?.broadcast_date, 10),
-    period: s(body?.period, 20),
+    period: s(body?.period, 100),
     location: s(body?.location, 200),
     notes: s(body?.notes, 2000),
     request_date: s(body?.request_date, 10),
   };
-  if (!data.dept_code || !data.dept_name || !data.applicant || !data.event_name) {
+  // 부서는 선택 항목 (방송 신청서에서 부서 선택을 없앰)
+  if (!data.applicant || !data.event_name) {
     return { error: "필수 항목을 모두 입력해 주세요." };
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data.broadcast_date)) return { error: "방송일자를 선택해 주세요." };
-  if (!BROADCAST_PERIODS.includes(data.period)) return { error: "교시를 선택해 주세요." };
+  // 교시는 여러 개 선택 가능: "조회, 1교시" 형식으로 저장 (교시 순서로 정렬)
+  const periods = data.period.split(",").map((p) => p.trim()).filter(Boolean);
+  if (periods.length === 0 || periods.some((p) => !BROADCAST_PERIODS.includes(p))) return { error: "교시를 선택해 주세요." };
+  data.period = BROADCAST_PERIODS.filter((p) => periods.includes(p)).join(", ");
   if (!BROADCAST_LOCATIONS.includes(data.location) && !/^기타(: .+)?$/s.test(data.location)) {
     return { error: "장소를 선택해 주세요." };
   }
