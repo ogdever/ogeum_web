@@ -170,6 +170,8 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
   const [detail, setDetail] = useState<BroadcastEntry | null>(null);
   const [form, setForm] = useState<FormState | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  // 새 신청 제출 완료 안내 팝업
+  const [isSubmitDoneOpen, setIsSubmitDoneOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isPrintOpen, setIsPrintOpen] = useState(false);
   // 기간 선택 창을 출력용/엑셀용으로 함께 사용
@@ -310,9 +312,11 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
         alert('저장 실패: ' + (body.error || `HTTP ${res.status}`));
         return;
       }
+      const isNew = !form.id;
       setForm(null);
       setDetail(null);
       fetchItems();
+      if (isNew) setIsSubmitDoneOpen(true);
     } catch (err) {
       console.error('Failed to save broadcast', err);
       alert('저장 중 오류가 발생했습니다. 네트워크 연결을 확인해 주세요.');
@@ -979,6 +983,42 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
                   </button>
                 </div>
               </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* 제출 완료 안내 */}
+      <AnimatePresence>
+        {isSubmitDoneOpen && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" onClick={() => setIsSubmitDoneOpen(false)}>
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+              className="bg-white rounded-3xl shadow-2xl border border-[#e2e8f0] w-full max-w-md overflow-hidden"
+            >
+              <div className="p-8 flex flex-col items-center text-center gap-4">
+                <div className="bg-emerald-50 p-3 rounded-full text-emerald-600">
+                  <CheckCircle2 size={36} />
+                </div>
+                <h3 className="text-xl font-bold text-[#0f172a]">방송사용 신청이 완료 되었습니다.</h3>
+                <p className="text-sm text-slate-600 leading-relaxed">
+                  방송 담당자에게 방송사용 신청을 하셨다는 메시지 부탁드립니다.
+                  <br />
+                  감사합니다.😊
+                </p>
+                <button
+                  onClick={() => setIsSubmitDoneOpen(false)}
+                  autoFocus
+                  className="mt-2 w-full px-6 py-3 rounded-xl font-bold bg-[#3b82f6] text-white hover:bg-[#2563eb] transition-colors"
+                >
+                  확인
+                </button>
+              </div>
             </motion.div>
           </div>
         )}
