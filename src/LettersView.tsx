@@ -16,7 +16,7 @@ export type LetterEntry = {
   letter_no: number;
   issue_date: string;
   title: string;
-  print_grades?: string; // "전학년" | "1학년,3학년" | ""
+  print_grades?: string; // "전학년" | "1학년,3학년" | "1학년,기타: 내용" | ""
   has_survey: boolean;
   publisher: string;
   is_completed?: boolean;
@@ -29,13 +29,27 @@ type FormState = {
   issue_date: string;
   title: string;
   print_grades: string[];
+  print_other: string | null; // 종이인쇄 '기타' 내용 (null = 기타 미체크)
   has_survey: boolean | null;
   publisher: string;
 };
 
 const PRINT_GRADE_OPTIONS = ['전학년', '1학년', '2학년', '3학년'];
-const parsePrintGrades = (value?: string) => (value ? value.split(',').filter(Boolean) : []);
-const formatPrintGrades = (value?: string) => (value ? value.split(',').join(', ') : '-');
+// 저장 형식: "1학년,3학년" 뒤에 기타가 있으면 ",기타: 내용" (기타 내용에는 쉼표가 들어갈 수 있어 맨 뒤에 둠)
+const splitPrintGrades = (value?: string): { grades: string[]; other: string | null } => {
+  if (!value) return { grades: [], other: null };
+  const idx = value.indexOf('기타:');
+  const head = idx >= 0 ? value.slice(0, idx) : value;
+  return {
+    grades: head.split(',').map((g) => g.trim()).filter(Boolean),
+    other: idx >= 0 ? value.slice(idx + 3).trim() : null,
+  };
+};
+const formatPrintGrades = (value?: string) => {
+  const { grades, other } = splitPrintGrades(value);
+  const parts = other !== null ? [...grades, `기타(${other})`] : grades;
+  return parts.length > 0 ? parts.join(', ') : '-';
+};
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const todayString = () => {
@@ -181,16 +195,19 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
   }, [form !== null, formYear, keepsNumber, items]);
   const previewNo = keepsNumber && editingItem ? editingItem.letter_no : serverNextNo;
 
-  const openNew = () => setForm({ issue_date: todayString(), title: '', print_grades: [], has_survey: null, publisher: '' });
-  const openEdit = (item: LetterEntry) =>
+  const openNew = () => setForm({ issue_date: todayString(), title: '', print_grades: [], print_other: null, has_survey: null, publisher: '' });
+  const openEdit = (item: LetterEntry) => {
+    const { grades, other } = splitPrintGrades(item.print_grades);
     setForm({
       id: item.id,
       issue_date: item.issue_date,
       title: item.title,
-      print_grades: parsePrintGrades(item.print_grades),
+      print_grades: grades,
+      print_other: other,
       has_survey: item.has_survey,
       publisher: item.publisher,
     });
+  };
 
   // 종이 인쇄 학년 체크: '전학년'을 고르면 나머지는 해제·비활성화
   const togglePrintGrade = (grade: string, checked: boolean) => {
@@ -210,6 +227,7 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
     if (!form) return;
     if (!form.issue_date) return alert('발행일을 선택해 주세요.');
     if (!form.title.trim()) return alert('제목을 입력해 주세요.');
+    if (form.print_other !== null && !form.print_other.trim()) return alert('종이인쇄 기타 내용을 입력해 주세요.');
     if (form.has_survey === null) return alert('설문 유/무를 선택해 주세요.');
     if (!form.publisher.trim()) return alert('발행인을 입력해 주세요.');
 
@@ -223,6 +241,7 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
           issue_date: form.issue_date,
           title: form.title.trim(),
           print_grades: form.print_grades,
+          print_other: form.print_other === null ? null : form.print_other.trim(),
           has_survey: form.has_survey,
           publisher: form.publisher.trim(),
         }),
@@ -276,7 +295,7 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
         발행일: formatDate(r.issue_date),
         제목: r.title,
         '설문 유/무': r.has_survey ? '유' : '무',
-        '종이 인쇄': r.print_grades ? r.print_grades.split(',').join(', ') : '',
+        '종이 인쇄': r.print_grades ? formatPrintGrades(r.print_grades) : '',
         발행인: r.publisher,
         완료여부: r.is_completed ? '완료' : '진행 중',
       }));
@@ -356,7 +375,7 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
                         {item.has_survey ? '유' : '무'}
                       </span>
                     </td>
-                    <td className="px-3 py-3 text-sm text-center truncate">
+                    <td className="px-3 py-3 text-sm text-center truncate" title={item.print_grades ? formatPrintGrades(item.print_grades) : undefined}>
                       {item.print_grades ? (
                         <span className="text-[#1d4ed8] font-semibold">{formatPrintGrades(item.print_grades)}</span>
                       ) : (
@@ -544,9 +563,9 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
                 </div>
 
                 <div className="space-y-2">
-                  <label className={labelClass}>종이 인쇄</label>
-                  <p className="text-xs text-slate-400">종이로 인쇄가 필요한 학년을 모두 고르세요. (전학년을 고르면 나머지는 선택할 수 없습니다)</p>
-                  <div className="grid grid-cols-4 gap-2">
+                  <label className={labelClass}>종이인쇄(필요시만 체크. 기본적으로 웹 알리미로 발송)</label>
+                  <p className="text-xs text-slate-400">종이로 인쇄가 필요한 학년을 모두 고르세요. (전학년을 고르면 나머지 학년은 선택할 수 없습니다. 학년 외에 인쇄가 필요하면 '기타'에 내용을 적어 주세요)</p>
+                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
                     {PRINT_GRADE_OPTIONS.map((grade) => {
                       const checked = form.print_grades.includes(grade);
                       const disabled = grade !== '전학년' && form.print_grades.includes('전학년');
@@ -572,7 +591,31 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
                         </label>
                       );
                     })}
+                    <label
+                      className={`flex items-center justify-center gap-2 px-3 py-3 rounded-xl border transition-colors cursor-pointer ${
+                        form.print_other !== null
+                          ? 'border-[#3b82f6] bg-blue-50 text-[#1d4ed8] font-bold'
+                          : 'border-[#e2e8f0] hover:bg-slate-50'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={form.print_other !== null}
+                        onChange={(e) => setForm({ ...form, print_other: e.target.checked ? '' : null })}
+                        className="accent-[#3b82f6] w-4 h-4"
+                      />
+                      기타
+                    </label>
                   </div>
+                  <input
+                    type="text"
+                    value={form.print_other ?? ''}
+                    onChange={(e) => setForm({ ...form, print_other: e.target.value })}
+                    disabled={form.print_other === null}
+                    placeholder={form.print_other === null ? "'기타'를 체크하면 입력할 수 있습니다" : '종이인쇄가 필요한 대상이나 내용을 입력하세요 (예: 학부모회 임원 10부)'}
+                    maxLength={100}
+                    className={`${inputClass} disabled:bg-slate-50 disabled:text-slate-300 disabled:cursor-not-allowed`}
+                  />
                 </div>
 
                 <div className="space-y-2">

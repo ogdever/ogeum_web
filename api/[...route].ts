@@ -162,10 +162,15 @@ const normalizeLetterInput = (body: any): { data?: Record<string, any>; error?: 
 	if (!title) return { error: "제목을 입력해 주세요." };
 	if (typeof body?.has_survey !== "boolean") return { error: "설문 유/무를 선택해 주세요." };
 	if (!publisher) return { error: "발행인을 입력해 주세요." };
-	// 종이 인쇄 필요 학년: "전학년" 이거나 1~3학년 중 복수 선택 (없으면 빈 값)
+	// 종이 인쇄 필요 학년: "전학년" 이거나 1~3학년 중 복수 선택 (없으면 빈 값) + 기타
 	const rawGrades: string[] = Array.isArray(body?.print_grades) ? body.print_grades.map((g: unknown) => String(g)) : [];
 	if (rawGrades.some((g) => g !== "전학년" && !LETTER_PRINT_GRADES.includes(g))) return { error: "종이 인쇄 학년을 확인해 주세요." };
-	const print_grades = rawGrades.includes("전학년") ? "전학년" : LETTER_PRINT_GRADES.filter((g) => rawGrades.includes(g)).join(",");
+	const gradesPart = rawGrades.includes("전학년") ? "전학년" : LETTER_PRINT_GRADES.filter((g) => rawGrades.includes(g)).join(",");
+	// 종이인쇄 기타: null/미전송 = 미체크, 문자열 = 체크 (내용 필수, 줄바꿈 제거, 100자). 저장 시 맨 뒤에 "기타: 내용"
+	const rawOther = body?.print_other;
+	const printOther = rawOther === null || rawOther === undefined ? null : String(rawOther).replace(/\s+/g, " ").trim().slice(0, 100);
+	if (printOther !== null && !printOther) return { error: "종이인쇄 기타 내용을 입력해 주세요." };
+	const print_grades = printOther !== null ? [gradesPart, `기타: ${printOther}`].filter(Boolean).join(",") : gradesPart;
 	// 학년도 = 발행일의 연도
 	return { data: { issue_date, title, print_grades, publisher, has_survey: body.has_survey, school_year: Number(issue_date.slice(0, 4)) } };
 };
