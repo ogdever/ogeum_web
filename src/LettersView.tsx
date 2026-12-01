@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ArrowLeft, CheckCircle2, CheckSquare, ChevronLeft, ChevronRight, Download, FileText, Plus, Square, Trash2, X } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, CheckSquare, ChevronLeft, ChevronRight, Download, FileText, Plus, Printer, Square, Trash2, X } from 'lucide-react';
 
 const PAGE_SIZE = 15;
 
@@ -64,6 +64,14 @@ const formatDate = (value: string) => {
   const d = new Date(`${value}T00:00:00`);
   return Number.isNaN(d.getTime()) ? value : `${value.replace(/-/g, '.')}(${WEEKDAYS[d.getDay()]})`;
 };
+
+const escapeHtml = (value: string) =>
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 
 const inputClass =
   'w-full px-4 py-3 rounded-xl border border-[#e2e8f0] focus:ring-2 focus:ring-[#3b82f6] focus:border-transparent outline-none bg-white';
@@ -310,6 +318,114 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
     }
   };
 
+  // 출력하기: 발행일 기준 기간 안의 가정통신문 (완료 포함, 발행일·번호 순)
+  const [isPrintOpen, setIsPrintOpen] = useState(false);
+  const [printStart, setPrintStart] = useState('');
+  const [printEnd, setPrintEnd] = useState('');
+  const [isPrinting, setIsPrinting] = useState(false);
+
+  const openPrint = () => {
+    const now = new Date();
+    const first = new Date(now.getFullYear(), now.getMonth(), 1);
+    const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    setPrintStart(`${first.getFullYear()}-${pad(first.getMonth() + 1)}-${pad(first.getDate())}`);
+    setPrintEnd(`${last.getFullYear()}-${pad(last.getMonth() + 1)}-${pad(last.getDate())}`);
+    setIsPrintOpen(true);
+  };
+
+  const handlePrint = async () => {
+    if (!printStart || !printEnd) return alert('출력 기간을 선택해 주세요.');
+    if (printStart > printEnd) return alert('시작일은 종료일보다 늦을 수 없습니다.');
+
+    // 팝업 차단을 피하려면 클릭 직후 창을 먼저 연다
+    const printWindow = window.open('', '_blank', 'width=1100,height=800');
+    if (!printWindow) {
+      alert('팝업이 차단되어 인쇄 창을 열 수 없습니다. 팝업 허용 후 다시 시도해 주세요.');
+      return;
+    }
+    setIsPrinting(true);
+    try {
+      const rows = items
+        .filter((r) => r.issue_date >= printStart && r.issue_date <= printEnd)
+        .sort((a, b) => (a.issue_date === b.issue_date ? a.letter_no - b.letter_no : a.issue_date.localeCompare(b.issue_date)));
+
+      const rowsHtml = rows.length
+        ? rows
+            .map(
+              (r, i) => `
+            <tr>
+              <td class="c">${i + 1}</td>
+              <td class="c">${r.school_year}</td>
+              <td class="c">${escapeHtml(formatNo(r.letter_no))}</td>
+              <td class="nowrap">${escapeHtml(formatDate(r.issue_date))}</td>
+              <td class="pre">${escapeHtml(r.title)}</td>
+              <td class="c">${r.has_survey ? '유' : '무'}</td>
+              <td>${escapeHtml(r.print_grades ? formatPrintGrades(r.print_grades) : '-')}</td>
+              <td>${escapeHtml(r.publisher)}</td>
+              <td class="c">${r.is_completed ? '완료' : ''}</td>
+            </tr>`,
+            )
+            .join('')
+        : '<tr><td colspan="9" class="c empty">해당 기간에 등록된 가정통신문이 없습니다.</td></tr>';
+
+      const html = `<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <title>가정통신문 출력</title>
+    <style>
+      @page { size: A4 landscape; margin: 10mm; }
+      body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; margin: 24px; color: #0f172a; }
+      h1 { margin: 0 0 6px; font-size: 20px; }
+      p { margin: 0 0 16px; color: #475569; font-size: 12px; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { border: 1px solid #cbd5e1; padding: 7px 8px; font-size: 12px; vertical-align: top; word-break: break-word; }
+      th { background: #f1f5f9; text-align: left; white-space: nowrap; }
+      .c { text-align: center; }
+      .nowrap { white-space: nowrap; }
+      .pre { white-space: pre-wrap; }
+      .empty { color: #94a3b8; padding: 24px; }
+      @media print { body { margin: 0; } }
+    </style>
+  </head>
+  <body>
+    <h1>가정통신문 등록 현황</h1>
+    <p>기간: ${escapeHtml(formatDate(printStart))} ~ ${escapeHtml(formatDate(printEnd))} · 총 ${rows.length}건 · 출력일: ${escapeHtml(formatDate(todayString()))}</p>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:5%">순번</th>
+          <th style="width:7%">학년도</th>
+          <th style="width:8%">번호</th>
+          <th style="width:12%">발행일</th>
+          <th style="width:34%">제목</th>
+          <th style="width:7%">설문</th>
+          <th style="width:12%">종이 인쇄</th>
+          <th style="width:9%">발행인</th>
+          <th style="width:6%">완료</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+  </body>
+</html>`;
+      printWindow.document.open();
+      printWindow.document.write(html);
+      printWindow.document.close();
+      printWindow.focus();
+      setTimeout(() => {
+        printWindow.print();
+      }, 300);
+      setIsPrintOpen(false);
+    } catch (err) {
+      console.error('Failed to print letters', err);
+      printWindow.close();
+      alert('출력 중 오류가 발생했습니다.');
+    } finally {
+      setIsPrinting(false);
+    }
+  };
+
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
       <div className="bg-white rounded-3xl shadow-xl border border-[#e2e8f0] overflow-hidden">
@@ -472,6 +588,13 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
             </button>
           )}
           <button
+            onClick={openPrint}
+            className="bg-white text-[#0f172a] px-6 py-3 rounded-xl font-bold border border-slate-300 hover:bg-slate-100 transition-all flex items-center gap-2"
+          >
+            <Printer size={18} />
+            출력하기
+          </button>
+          <button
             onClick={handleExportExcel}
             className="bg-emerald-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-100 flex items-center gap-2"
           >
@@ -480,6 +603,61 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
           </button>
         </div>
       </div>
+
+      {/* 출력 기간 선택 */}
+      <AnimatePresence>
+        {isPrintOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-white rounded-3xl shadow-2xl border border-[#e2e8f0] w-full max-w-md overflow-hidden"
+            >
+              <div className="p-6 border-b border-[#e2e8f0] flex items-center justify-between bg-[#f8fafc]">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-xl bg-blue-50 text-blue-600">
+                    <Printer size={20} />
+                  </div>
+                  <h3 className="text-xl font-bold text-[#0f172a]">가정통신문 출력</h3>
+                </div>
+                <button onClick={() => setIsPrintOpen(false)} className="text-[#94a3b8] hover:text-[#1e293b]">
+                  <X size={24} />
+                </button>
+              </div>
+              <div className="p-6 space-y-5">
+                <p className="text-sm text-slate-500">발행일 기준으로 기간 안의 모든 가정통신문을 출력합니다. (완료된 가정통신문 포함)</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <label className="block text-sm font-bold text-[#475569]">시작일</label>
+                    <input type="date" value={printStart} onChange={(e) => setPrintStart(e.target.value)} className={inputClass} />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="block text-sm font-bold text-[#475569]">종료일</label>
+                    <input type="date" value={printEnd} onChange={(e) => setPrintEnd(e.target.value)} className={inputClass} />
+                  </div>
+                </div>
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => setIsPrintOpen(false)}
+                    className="flex-1 px-6 py-3 rounded-xl font-bold border border-[#e2e8f0] text-[#64748b] hover:bg-[#f8fafc] transition-colors"
+                  >
+                    취소
+                  </button>
+                  <button
+                    onClick={handlePrint}
+                    disabled={isPrinting}
+                    className="flex-1 px-6 py-3 rounded-xl font-bold bg-[#0f172a] text-white hover:bg-[#1e293b] disabled:bg-slate-400 transition-colors flex items-center justify-center gap-2"
+                  >
+                    <Printer size={18} />
+                    {isPrinting ? '준비 중...' : '출력하기'}
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       {completionRequest && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
