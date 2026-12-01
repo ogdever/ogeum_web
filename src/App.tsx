@@ -619,9 +619,12 @@ export default function App() {
         <head>
           <meta charset="UTF-8" />
           <title>알림장 출력</title>
+          <link rel="preconnect" href="https://fonts.googleapis.com" />
+          <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+          <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@100..900&display=swap" />
           <style>
             body {
-              font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+              font-family: 'Noto Sans KR', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
               margin: 24px;
               color: #0f172a;
               line-height: 1.45;
@@ -670,6 +673,10 @@ export default function App() {
               background: #f1f5f9;
               text-align: left;
             }
+            @page {
+              size: A4;
+              margin: 6mm;
+            }
             @media print {
               body {
                 margin: 10mm;
@@ -689,7 +696,20 @@ export default function App() {
     printWindow.document.write(printHtml);
     printWindow.document.close();
 
-    printWindow.onload = () => {
+    printWindow.onload = async () => {
+      // 인쇄용 웹폰트(Noto Sans KR)가 모두 로드된 뒤 인쇄 (최대 3초 대기)
+      try {
+        const fonts = printWindow.document.fonts;
+        await Promise.race([
+          Promise.all([
+            fonts.load("400 12px 'Noto Sans KR'", '가나다'),
+            fonts.load("700 12px 'Noto Sans KR'", '가나다'),
+          ]).then(() => fonts.ready),
+          new Promise((resolve) => setTimeout(resolve, 3000)),
+        ]);
+      } catch {
+        // 폰트 대기 실패 시에도 인쇄는 진행
+      }
       printWindow.focus();
       printWindow.print();
       printWindow.onafterprint = () => printWindow.close();
