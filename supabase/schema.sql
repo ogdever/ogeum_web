@@ -130,3 +130,7 @@ alter table public.home_letters add column if not exists completed_at timestampt
 -- 방송사용신청: 방송완료 처리
 alter table public.broadcasts add column if not exists is_completed boolean not null default false;
 alter table public.broadcasts add column if not exists completed_at timestamptz;
+
+-- 방송사용신청: 방송준비 필요사항 체크 (2026-12-01 추가)
+--   "전체" 또는 "마이크 1개,PPT교육" 형식, 빈 값 = 선택 없음. notes는 '기타 사항'으로 사용
+alter table public.broadcasts add column if not exists prep_items text not null default '';

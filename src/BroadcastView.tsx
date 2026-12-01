@@ -33,6 +33,12 @@ const PAGE_SIZE = 15;
 
 export const BROADCAST_PERIODS = ['조회시간', '1교시', '2교시', '3교시', '4교시', '점심시간', '5교시', '6교시', '7교시', '종례시간'];
 export const BROADCAST_LOCATIONS = ['1층 방송실', '소강당', '대강당', '운동장', '기타'];
+/** 방송준비 필요사항 (체크박스). '전체'를 고르면 나머지는 비활성화 */
+export const BROADCAST_PREP_ITEMS = ['마이크 1개', '마이크 2개', 'PPT교육', '동영상 교육', '부스용 카메라', '빔프로젝터', '노트북', '리허설 여부'];
+const PREP_ALL = '전체';
+
+/** "마이크 1개,PPT교육" → "마이크 1개, PPT교육" */
+const formatPrepItems = (value?: string | null) => (value ? value.split(',').filter(Boolean).join(', ') : '');
 /** 신청 부서 목록 (기존 방송 신청서와 동일한 순서) */
 export const BROADCAST_DEPARTMENTS = [
   '교무기획부',
@@ -59,6 +65,7 @@ export type BroadcastEntry = {
   broadcast_date: string;
   period: string;
   location: string;
+  prep_items?: string | null;
   notes: string;
   request_date?: string | null;
   is_completed?: boolean;
@@ -76,6 +83,7 @@ type FormState = {
   period: string;
   locationChoice: string;
   locationEtc: string;
+  prepItems: string[];
   notes: string;
   request_date: string;
 };
@@ -122,6 +130,7 @@ const emptyForm = (): FormState => ({
   period: '',
   locationChoice: '',
   locationEtc: '',
+  prepItems: [],
   notes: '',
   request_date: toDateString(new Date()),
 });
@@ -139,6 +148,7 @@ const toForm = (entry: BroadcastEntry): FormState => {
     period: entry.period,
     locationChoice: isEtc ? '기타' : entry.location,
     locationEtc: isEtc ? entry.location.replace(/^기타:?\s*/, '') : '',
+    prepItems: (entry.prep_items || '').split(',').filter(Boolean),
     notes: entry.notes || '',
     request_date: getRequestDate(entry),
   };
@@ -291,6 +301,7 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
           broadcast_date: form.broadcast_date,
           period: form.period,
           location,
+          prep_items: form.prepItems.includes(PREP_ALL) ? [PREP_ALL] : form.prepItems,
           notes: form.notes.trim(),
           request_date: form.request_date,
         }),
@@ -363,12 +374,13 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
           신청자: r.applicant,
           '행사명(교육명)과 사유': r.event_name,
           장소: r.location,
-          '방송준비 필요사항 및 기타': r.notes || '',
+          방송준비: formatPrepItems(r.prep_items),
+          기타사항: r.notes || '',
           신청일자: getRequestDate(r) ? formatBroadcastDate(getRequestDate(r)) : '',
           방송완료: r.is_completed ? '완료' : '',
         }));
       const worksheet = XLSX.utils.json_to_sheet(rows);
-      worksheet['!cols'] = [{ wch: 6 }, { wch: 16 }, { wch: 10 }, { wch: 16 }, { wch: 10 }, { wch: 50 }, { wch: 16 }, { wch: 40 }, { wch: 16 }, { wch: 10 }];
+      worksheet['!cols'] = [{ wch: 6 }, { wch: 16 }, { wch: 10 }, { wch: 16 }, { wch: 10 }, { wch: 50 }, { wch: 16 }, { wch: 30 }, { wch: 40 }, { wch: 16 }, { wch: 10 }];
       const workbook = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(workbook, worksheet, '방송사용신청');
       XLSX.writeFile(workbook, `방송사용신청_${today.replace(/-/g, '')}.xlsx`);
@@ -420,12 +432,13 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
               <td>${escapeHtml(r.applicant)}</td>
               <td class="pre">${escapeHtml(r.event_name)}</td>
               <td>${escapeHtml(r.location)}</td>
+              <td>${escapeHtml(formatPrepItems(r.prep_items))}</td>
               <td class="pre">${escapeHtml(r.notes || '')}</td>
               <td class="nowrap">${escapeHtml(getRequestDate(r) ? formatBroadcastDate(getRequestDate(r)) : '')}</td>
             </tr>`,
             )
             .join('')
-        : '<tr><td colspan="9" class="c empty">해당 기간에 신청 내역이 없습니다.</td></tr>';
+        : '<tr><td colspan="10" class="c empty">해당 기간에 신청 내역이 없습니다.</td></tr>';
 
       printWindow.document.open();
       printWindow.document.write(`<!DOCTYPE html>
@@ -455,14 +468,15 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
       <thead>
         <tr>
           <th style="width:4%">번호</th>
-          <th style="width:11%">방송일자</th>
-          <th style="width:7%">교시</th>
-          <th style="width:11%">부서</th>
-          <th style="width:8%">신청자</th>
-          <th style="width:24%">행사명(교육명)과 사유</th>
-          <th style="width:10%">장소</th>
-          <th style="width:15%">방송준비 필요사항 및 기타</th>
-          <th style="width:10%">신청일자</th>
+          <th style="width:10%">방송일자</th>
+          <th style="width:6%">교시</th>
+          <th style="width:10%">부서</th>
+          <th style="width:7%">신청자</th>
+          <th style="width:20%">행사명(교육명)과 사유</th>
+          <th style="width:9%">장소</th>
+          <th style="width:13%">방송준비</th>
+          <th style="width:12%">기타 사항</th>
+          <th style="width:9%">신청일자</th>
         </tr>
       </thead>
       <tbody>${rowsHtml}</tbody>
@@ -708,7 +722,8 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
                   { icon: <User size={14} />, label: '신청자', value: detail.applicant },
                   { icon: <MapPin size={14} />, label: '장소', value: detail.location },
                   { icon: <FileText size={14} />, label: '행사명(교육명)과 사유', value: detail.event_name },
-                  { icon: <MessageSquare size={14} />, label: '방송준비 필요사항 및 기타', value: detail.notes || '-' },
+                  { icon: <CheckCircle2 size={14} />, label: '방송준비 필요사항', value: formatPrepItems(detail.prep_items) || '-' },
+                  { icon: <MessageSquare size={14} />, label: '기타 사항', value: detail.notes || '-' },
                   { icon: <CalendarIcon size={14} />, label: '신청일자', value: getRequestDate(detail) ? formatBroadcastDate(getRequestDate(detail)) : '-' },
                 ].map((row) => (
                   <div key={row.label} className="grid grid-cols-[180px_1fr] gap-3">
@@ -890,7 +905,44 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
                 </div>
 
                 <div className="space-y-2">
-                  <label className={labelClass}>6. 방송준비에 필요한 사항 및 기타 사항이 있으시면 작성해 주세요.</label>
+                  <label className={labelClass}>6. 방송준비에 필요한 사항을 모두 체크해 주세요.</label>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {[...BROADCAST_PREP_ITEMS, PREP_ALL].map((item) => {
+                      const allSelected = form.prepItems.includes(PREP_ALL);
+                      const checked = form.prepItems.includes(item);
+                      const disabled = item !== PREP_ALL && allSelected;
+                      return (
+                        <label
+                          key={item}
+                          className={`flex items-center gap-2 px-4 py-3 rounded-xl border transition-colors ${
+                            disabled
+                              ? 'border-[#e2e8f0] bg-slate-50 text-slate-300 cursor-not-allowed'
+                              : checked
+                                ? 'border-[#3b82f6] bg-blue-50 text-[#1d4ed8] font-bold cursor-pointer'
+                                : 'border-[#e2e8f0] hover:bg-slate-50 cursor-pointer'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={disabled}
+                            onChange={(e) => {
+                              let next: string[];
+                              if (item === PREP_ALL) next = e.target.checked ? [PREP_ALL] : [];
+                              else next = e.target.checked ? [...form.prepItems, item] : form.prepItems.filter((x) => x !== item);
+                              setForm({ ...form, prepItems: next });
+                            }}
+                            className="accent-[#3b82f6]"
+                          />
+                          {item}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className={labelClass}>7. 기타 사항이 있으시면 작성해 주세요.</label>
                   <textarea
                     value={form.notes}
                     onChange={(e) => setForm({ ...form, notes: e.target.value })}
@@ -900,7 +952,7 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
                 </div>
 
                 <div className="space-y-2">
-                  <label className={labelClass}>7. 신청일자를 선택해 주세요. <Required /></label>
+                  <label className={labelClass}>8. 신청일자를 선택해 주세요. <Required /></label>
                   <input
                     type="date"
                     value={form.request_date}
