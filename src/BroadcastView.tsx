@@ -946,8 +946,9 @@ const BroadcastView: React.FC<Props> = ({ onClose }) => {
                   <textarea
                     value={form.notes}
                     onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                    placeholder="예) 외부강사 여부 등"
                     maxLength={2000}
-                    className={`${inputClass} h-24 resize-none`}
+                    className={`${inputClass} h-24 resize-none placeholder:text-slate-400 focus:placeholder:text-transparent`}
                   />
                 </div>
 
