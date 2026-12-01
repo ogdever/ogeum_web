@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Search, Trash2 } from 'lucide-react';
+import { contentToPlainText } from './richText';
 
 /**
  * 관리자: 기간을 조회한 뒤 그 기간의 데이터를 일괄 삭제
@@ -7,7 +8,7 @@ import { Search, Trash2 } from 'lucide-react';
  * - 완료 여부와 관계없이 기간 안의 모든 건을 삭제
  */
 
-type TargetType = 'repairs' | 'broadcasts' | 'letters';
+export type TargetType = 'repairs' | 'broadcasts' | 'letters' | 'schedules';
 type Row = Record<string, any>;
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -42,11 +43,30 @@ const TARGETS: Record<TargetType, {
     headers: ['발행일', '번호', '발행인', '제목'],
     cells: (r) => [withWeekday(r.issue_date), `${r.school_year}-${String(r.letter_no).padStart(3, '0')}`, r.publisher, r.title],
   },
+  schedules: {
+    label: '일정',
+    dateLabel: '날짜',
+    headers: ['날짜', '부서', '내용'],
+    cells: (r) => [withWeekday(r.date), r.dept_name, contentToPlainText(r.content || '').replace(/\s+/g, ' ').trim()],
+  },
 };
 
-const AdminRangeDelete: React.FC<{ adminToken: string }> = ({ adminToken }) => {
+type Props = {
+  adminToken: string;
+  /** 이 카드에서 고를 수 있는 삭제 대상 (1개면 선택 버튼 숨김) */
+  types?: TargetType[];
+  title?: string;
+  description?: React.ReactNode;
+};
+
+const AdminRangeDelete: React.FC<Props> = ({
+  adminToken,
+  types = ['repairs', 'broadcasts', 'letters'],
+  title = '기간별 데이터 삭제',
+  description,
+}) => {
   const today = new Date();
-  const [type, setType] = useState<TargetType>('repairs');
+  const [type, setType] = useState<TargetType>(types[0]);
   const [startDate, setStartDate] = useState(toDateString(new Date(today.getFullYear(), today.getMonth(), 1)));
   const [endDate, setEndDate] = useState(toDateString(today));
   // 조회 결과: 조회했던 대상/기간을 함께 기억해 그 범위만 삭제
@@ -89,7 +109,8 @@ const AdminRangeDelete: React.FC<{ adminToken: string }> = ({ adminToken }) => {
     if (!result || result.rows.length === 0) return;
     const { label, dateLabel } = TARGETS[result.type];
     const period = `${result.start.replace(/-/g, '.')} ~ ${result.end.replace(/-/g, '.')}`;
-    if (!confirm(`[${label}] ${dateLabel} 기준 ${period} 기간의 ${result.rows.length}건을 모두 삭제합니다.\n완료된 건도 함께 삭제되며 되돌릴 수 없습니다.\n\n삭제하시겠습니까?`)) return;
+    const note = result.type === 'schedules' ? '첨부파일도 함께 삭제되며 되돌릴 수 없습니다.' : '완료된 건도 함께 삭제되며 되돌릴 수 없습니다.';
+    if (!confirm(`[${label}] ${dateLabel} 기준 ${period} 기간의 ${result.rows.length}건을 모두 삭제합니다.\n${note}\n\n삭제하시겠습니까?`)) return;
 
     setIsDeleting(true);
     try {
@@ -105,6 +126,7 @@ const AdminRangeDelete: React.FC<{ adminToken: string }> = ({ adminToken }) => {
       }
       setResult(null);
       setMessage(`[${label}] ${period} 기간의 ${body.deletedCount}건을 삭제했습니다.`);
+      if (body.fileError) alert('내역은 삭제했지만 일부 첨부파일 정리에 실패했습니다: ' + body.fileError);
     } catch (err) {
       console.error('Failed to delete range data', err);
       alert('삭제 중 오류가 발생했습니다. 네트워크 연결을 확인해 주세요.');
@@ -123,16 +145,17 @@ const AdminRangeDelete: React.FC<{ adminToken: string }> = ({ adminToken }) => {
           <div className="bg-red-50 p-2 rounded-lg border border-red-200">
             <Trash2 size={20} className="text-red-600" />
           </div>
-          <h2 className="text-xl font-bold text-[#0f172a]">기간별 데이터 삭제</h2>
+          <h2 className="text-xl font-bold text-[#0f172a]">{title}</h2>
         </div>
       </div>
       <div className="p-6 space-y-4">
         <p className="text-[#64748b] text-sm">
-          삭제할 항목과 기간을 골라 <b>기간 조회</b>로 내용을 확인한 뒤 삭제합니다. 완료 여부와 관계없이 기간 안의 모든 건이 삭제되며 되돌릴 수 없습니다.
+          {description ?? <>삭제할 항목과 기간을 골라 <b>기간 조회</b>로 내용을 확인한 뒤 삭제합니다. 완료 여부와 관계없이 기간 안의 모든 건이 삭제되며 되돌릴 수 없습니다.</>}
         </p>
 
+        {types.length > 1 && (
         <div className="grid grid-cols-3 gap-2">
-          {(Object.keys(TARGETS) as TargetType[]).map((key) => (
+          {types.map((key) => (
             <button
               key={key}
               type="button"
@@ -150,6 +173,7 @@ const AdminRangeDelete: React.FC<{ adminToken: string }> = ({ adminToken }) => {
             </button>
           ))}
         </div>
+        )}
 
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -193,7 +217,7 @@ const AdminRangeDelete: React.FC<{ adminToken: string }> = ({ adminToken }) => {
                       {shown.headers.map((h) => (
                         <th key={h} className="px-3 py-2 font-bold whitespace-nowrap">{h}</th>
                       ))}
-                      <th className="px-3 py-2 font-bold whitespace-nowrap">상태</th>
+                      {result.type !== 'schedules' && <th className="px-3 py-2 font-bold whitespace-nowrap">상태</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#e2e8f0] text-[#334155]">
@@ -204,7 +228,7 @@ const AdminRangeDelete: React.FC<{ adminToken: string }> = ({ adminToken }) => {
                             {cell}
                           </td>
                         ))}
-                        <td className="px-3 py-2 whitespace-nowrap">{row.is_completed ? '완료' : '진행'}</td>
+                        {result.type !== 'schedules' && <td className="px-3 py-2 whitespace-nowrap">{row.is_completed ? '완료' : '진행'}</td>}
                       </tr>
                     ))}
                   </tbody>

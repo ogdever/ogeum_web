@@ -2469,6 +2469,14 @@ export default function App() {
               {/* 일정 내역 엑셀 다운로드 */}
               <AdminScheduleExport />
 
+              {/* 기간별 일정 삭제 (첨부파일 포함) */}
+              <AdminRangeDelete
+                adminToken={adminToken}
+                types={['schedules']}
+                title="기간별 일정 삭제"
+                description={<>기간을 골라 <b>기간 조회</b>로 입력된 일정을 확인한 뒤 삭제합니다. 공지사항·학생수를 포함해 기간 안에 입력된 모든 내역과 첨부파일이 삭제되며 되돌릴 수 없습니다.</>}
+              />
+
               {/* 가정통신문 넘버링 시작번호 */}
               <LetterNumberSetting adminToken={adminToken} />
               <LetterCompletionPasswordSetting adminToken={adminToken} />

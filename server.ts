@@ -697,6 +697,17 @@ const RANGE_TARGETS: Record<string, { table: string; dateColumn: string; columns
   repairs: { table: "repairs", dateColumn: "date", columns: "id, date, content, location, applicant, is_completed" },
   broadcasts: { table: "broadcasts", dateColumn: "broadcast_date", columns: "id, broadcast_date, period, dept_name, applicant, event_name, is_completed" },
   letters: { table: "home_letters", dateColumn: "issue_date", columns: "id, issue_date, school_year, letter_no, title, publisher, is_completed" },
+  schedules: { table: "schedules", dateColumn: "date", columns: "id, date, dept_code, dept_name, content, file_name" },
+};
+
+/** Storage 첨부파일 일괄 제거 (100개씩). 실패 시 오류 메시지 반환 */
+const removeStorageFiles = async (paths: string[]): Promise<string | null> => {
+  const unique = Array.from(new Set(paths.filter(Boolean)));
+  for (let i = 0; i < unique.length; i += 100) {
+    const { error } = await getSupabase().storage.from(getStorageBucket()).remove(unique.slice(i, i + 100));
+    if (error) return error.message;
+  }
+  return null;
 };
 
 const parseRangeInput = (input: any) => {
@@ -728,14 +739,19 @@ app.post("/api/admin/range-delete", asyncHandler(async (req, res) => {
   if (!(await isAdminRequest(req))) return res.status(403).json({ error: "Unauthorized" });
   const { target, start, end, error: inputError } = parseRangeInput(req.body);
   if (!target) return res.status(400).json({ error: inputError });
-  const { data, error } = await getSupabase()
+  const supabase = getSupabase();
+  const isSchedules = target.table === "schedules";
+  const { data, error } = await supabase
     .from(target.table)
     .delete()
     .gte(target.dateColumn, start)
     .lte(target.dateColumn, end)
-    .select("id");
+    .select(isSchedules ? "id, file_path" : "id");
   if (error) return res.status(500).json({ error: error.message });
-  res.json({ success: true, deletedCount: (data || []).length });
+  const rows = (data || []) as unknown as Array<{ id: number; file_path?: string | null }>;
+  // 일정: 삭제된 행의 첨부파일도 Storage에서 제거 (실패해도 행 삭제는 완료된 상태)
+  const fileError = isSchedules ? await removeStorageFiles(rows.flatMap((row) => parseStoredStringArray(row.file_path))) : null;
+  res.json({ success: true, deletedCount: rows.length, ...(fileError ? { fileError } : {}) });
 }));
 
 app.get("/api/schedules", asyncHandler(async (req, res) => {

@@ -473,6 +473,17 @@ const RANGE_TARGETS: Record<string, { table: string; dateColumn: string; columns
 	repairs: { table: "repairs", dateColumn: "date", columns: "id, date, content, location, applicant, is_completed" },
 	broadcasts: { table: "broadcasts", dateColumn: "broadcast_date", columns: "id, broadcast_date, period, dept_name, applicant, event_name, is_completed" },
 	letters: { table: "home_letters", dateColumn: "issue_date", columns: "id, issue_date, school_year, letter_no, title, publisher, is_completed" },
+	schedules: { table: "schedules", dateColumn: "date", columns: "id, date, dept_code, dept_name, content, file_name" },
+};
+
+/** Storage 첨부파일 일괄 제거 (100개씩). 실패 시 오류 메시지 반환 */
+const removeStorageFiles = async (paths: string[]): Promise<string | null> => {
+	const unique = Array.from(new Set(paths.filter(Boolean)));
+	for (let i = 0; i < unique.length; i += 100) {
+		const { error } = await getSupabase().storage.from(getStorageBucket()).remove(unique.slice(i, i + 100));
+		if (error) return error.message;
+	}
+	return null;
 };
 
 const parseRangeInput = (input: { type?: unknown; start?: unknown; end?: unknown }) => {
@@ -584,14 +595,18 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 			if (!(await isAdminRequest(req))) return json(res, 403, { error: "Unauthorized" });
 			const { target, start, end, error: inputError } = parseRangeInput(parseBody(req.body));
 			if (!target) return json(res, 400, { error: inputError });
+			const isSchedules = target.table === "schedules";
 			const { data, error } = await supabase
 				.from(target.table)
 				.delete()
 				.gte(target.dateColumn, start)
 				.lte(target.dateColumn, end)
-				.select("id");
+				.select(isSchedules ? "id, file_path" : "id");
 			if (error) return json(res, 500, { error: error.message });
-			return json(res, 200, { success: true, deletedCount: (data || []).length });
+			const rows = (data || []) as unknown as Array<{ id: number; file_path?: string | null }>;
+			// 일정: 삭제된 행의 첨부파일도 Storage에서 제거 (실패해도 행 삭제는 완료된 상태)
+			const fileError = isSchedules ? await removeStorageFiles(rows.flatMap((row) => parseStoredStringArray(row.file_path))) : null;
+			return json(res, 200, { success: true, deletedCount: rows.length, ...(fileError ? { fileError } : {}) });
 		}
 
 		// Admin login — Supabase Auth(Authentication > Users)의 이메일/비밀번호로 인증
