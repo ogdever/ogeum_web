@@ -107,7 +107,7 @@ const TimetableView: React.FC<Props> = ({ onClose }) => {
           </div>
 
           <p className="text-center text-sm text-slate-500 md:whitespace-nowrap">
-            ※ 새 탭에서 컴시간 알리미가 열립니다. &quot;이 사이트는 보안 연결을 지원하지 않습니다&quot;라고 하면서 컴시간이 바로 열리지 않는 경우 👉[사이트로 이동] 버튼을 클릭하시면 이동됩니다.
+            ※ 새 탭에서 컴시간 알리미가 열립니다. '이 사이트는 보안 연결을 지원하지 않습니다.'라고 하면서 컴시간이 바로 열리지 않는 경우 👉[사이트로 이동] 버튼을 클릭하시면 이동됩니다.
           </p>
         </div>
       </div>
