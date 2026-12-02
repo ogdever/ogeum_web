@@ -33,20 +33,20 @@ const TimetableView: React.FC<Props> = ({ onClose }) => {
 
   const cards = [
     {
-      key: 'class',
-      title: '학급조회',
-      desc: '반별 시간표를 확인합니다.',
-      button: '컴시간 학생시간표 열기',
-      icon: <GraduationCap size={30} />,
-      url: LINKS.class,
-    },
-    {
       key: 'teacher',
       title: '교사조회',
       desc: '선생님별 시간표를 확인합니다.',
       button: '컴시간 교사시간표 열기',
       icon: <Users size={30} />,
       url: LINKS.teacher,
+    },
+    {
+      key: 'class',
+      title: '학급조회',
+      desc: '반별 시간표를 확인합니다.',
+      button: '컴시간 학생시간표 열기',
+      icon: <GraduationCap size={30} />,
+      url: LINKS.class,
     },
   ];
 
