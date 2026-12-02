@@ -2881,7 +2881,8 @@ export default function App() {
             </div>
           </div>
 
-          <div>
+          {/* Right: INFO — 오른쪽 여백(스크롤바 쪽)으로 16px 더 넓힘 */}
+          <div className="lg:-mr-4">
             <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] min-h-[500px] flex flex-col overflow-hidden">
               <div className="p-4 border-b border-[#e2e8f0] bg-[#f8fafc] flex items-center gap-2">
                 <Users size={18} className="text-[#3b82f6]" />
