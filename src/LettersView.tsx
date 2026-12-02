@@ -800,8 +800,8 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
                   <label className={labelClass}>설문 유/무 <Required /></label>
                   <div className="grid grid-cols-2 gap-2">
                     {[
-                      { value: true, label: '유' },
                       { value: false, label: '무' },
+                      { value: true, label: '유' },
                     ].map((opt) => (
                       <label
                         key={opt.label}
