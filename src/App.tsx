@@ -2691,8 +2691,9 @@ export default function App() {
       <div className="max-w-[1720px] mx-auto flex-1 w-full min-w-0">
         {renderHeader('OGEUM NEST')}
 
-        {/* 비율: 캘린더 11 : 일정 38 : INFO 7 (약 20% : 68% : 12%) */}
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,11fr)_minmax(0,38fr)_minmax(0,7fr)] gap-8">
+        {/* 비율: 캘린더 11 : 일정 38 : INFO 7 (기존 gap 32px 기준 폭).
+            간격을 16px로 줄이면서 캘린더 폭은 그대로 두고, 남는 16px씩을 일정 칸과 INFO 칸이 왼쪽으로 넓혀 가져간다. */}
+        <div className="grid grid-cols-1 lg:grid-cols-[calc((100%_-_64px)*11/56)_calc((100%_-_64px)*38/56_+_16px)_minmax(0,1fr)] gap-8 lg:gap-4">
           {/* Left: Calendar */}
           <div>
             <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] overflow-hidden">
