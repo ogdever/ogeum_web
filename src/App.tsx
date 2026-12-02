@@ -1289,8 +1289,8 @@ export default function App() {
 
   const renderHeader = (title: string, onBack?: () => void) => (
     // 화면 전체 폭 흰색 헤더 바 (부모 컨테이너 폭을 벗어나 화면 양 끝까지 확장, 페이지 상단에 밀착)
-    <header className="sticky top-0 z-50 mb-8 -mt-4 md:-mt-8 w-screen ml-[calc(50%-50vw)] bg-white/95 backdrop-blur-sm border-b border-[#e2e8f0]">
-     <div className="max-w-[1700px] mx-auto px-4 md:px-7 py-3 flex flex-col md:flex-row items-center justify-between gap-4">
+    <header className="sticky top-0 z-50 mb-4 md:mb-8 -mt-4 md:-mt-8 w-screen ml-[calc(50%-50vw)] bg-white/95 backdrop-blur-sm border-b border-[#e2e8f0]">
+     <div className="max-w-[1700px] mx-auto px-4 md:px-7 py-2 md:py-3 flex flex-col md:flex-row items-center justify-between gap-2 md:gap-4">
       <div className="flex items-center gap-4">
         {onBack && (
           <button 
@@ -1323,26 +1323,26 @@ export default function App() {
           />
         )}
       </div>
-      <div className="flex flex-col sm:flex-row items-center gap-4 md:gap-6 max-w-full min-w-0">
-        <nav className="flex items-center gap-3 md:gap-6 text-xs md:text-sm font-bold text-[#64748b] whitespace-nowrap max-w-full overflow-x-auto px-3 py-1.5">
+      <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-4 md:gap-6 max-w-full min-w-0">
+        <nav className="flex items-center gap-3 md:gap-6 text-xs md:text-sm font-bold text-[#64748b] whitespace-nowrap max-w-full overflow-x-auto px-3 py-1.5 max-md:flex-wrap max-md:justify-center max-md:gap-x-4 max-md:gap-y-2 max-md:text-[13px] max-md:overflow-visible">
 
           <button onClick={goHome} className={`hover:text-[#0f172a] hover:scale-[1.2] transition-all duration-150 whitespace-nowrap ${view === 'main' ? 'text-[#3b82f6]' : ''}`}>홈</button>
-          <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
+          <div className="w-px h-3 bg-[#e2e8f0] shrink-0 max-md:hidden" />
           <button onClick={() => setView('timetable')} className={`hover:text-[#0f172a] hover:scale-[1.2] transition-all duration-150 whitespace-nowrap ${view === 'timetable' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>시간표 조회</button>
-          <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
+          <div className="w-px h-3 bg-[#e2e8f0] shrink-0 max-md:hidden" />
           <button onClick={() => setView('repair')} className={`hover:text-[#0f172a] hover:scale-[1.2] transition-all duration-150 whitespace-nowrap ${view === 'repair' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>기자재 수리신청</button>
-          <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
+          <div className="w-px h-3 bg-[#e2e8f0] shrink-0 max-md:hidden" />
           <button onClick={() => setView('broadcast')} className={`hover:text-[#0f172a] hover:scale-[1.2] transition-all duration-150 whitespace-nowrap ${view === 'broadcast' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>방송사용신청</button>
-          <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
+          <div className="w-px h-3 bg-[#e2e8f0] shrink-0 max-md:hidden" />
           <button onClick={() => setView('letters')} className={`hover:text-[#0f172a] hover:scale-[1.2] transition-all duration-150 whitespace-nowrap ${view === 'letters' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>가정통신문 등록</button>
-          <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
+          <div className="w-px h-3 bg-[#e2e8f0] shrink-0 max-md:hidden" />
           <button onClick={() => setView('meal')} className={`hover:text-[#0f172a] hover:scale-[1.2] transition-all duration-150 whitespace-nowrap ${view === 'meal' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>금주의 급식</button>
-          <div className="w-px h-3 bg-[#e2e8f0] shrink-0" />
+          <div className="w-px h-3 bg-[#e2e8f0] shrink-0 max-md:hidden" />
           <button onClick={() => setView('academic')} className={`hover:text-[#0f172a] hover:scale-[1.2] transition-all duration-150 whitespace-nowrap ${view === 'academic' ? 'text-[#0f172a] underline underline-offset-4' : ''}`}>학사력</button>
         </nav>
-        <div className="bg-white px-4 py-2 rounded-xl shadow-sm border border-[#e2e8f0] flex items-center gap-2">
+        <div className="bg-white px-3 py-1 md:px-4 md:py-2 rounded-xl shadow-sm border border-[#e2e8f0] flex items-center gap-2">
           <CalendarIcon size={18} className="text-[#3b82f6]" />
-          <span className="font-medium">{formatDate(new Date())}</span>
+          <span className="font-medium text-sm md:text-base">{formatDate(new Date())}</span>
         </div>
       </div>
      </div>
@@ -1388,9 +1388,9 @@ export default function App() {
   };
 
   const renderRepairView = () => (
-    <div className="max-w-6xl mx-auto px-4 py-8">
+    <div className="max-w-6xl mx-auto px-0 py-2 md:px-4 md:py-8">
       <div className="bg-white rounded-3xl shadow-xl border border-[#e2e8f0] overflow-hidden">
-        <div className="bg-[#0f172a] p-6 text-white flex items-center justify-between">
+        <div className="bg-[#0f172a] p-4 md:p-6 text-white flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="bg-blue-500/20 p-2 rounded-xl">
               <Wrench size={24} className="text-blue-400" />
@@ -1414,8 +1414,9 @@ export default function App() {
           </button>
         </div>
 
+        <p className="md:hidden px-4 pt-3 text-xs text-slate-400">← 표를 옆으로 밀면 다른 항목도 볼 수 있습니다.</p>
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full text-left border-collapse max-md:min-w-[760px]">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-100">
                 <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">날짜</th>
@@ -2312,9 +2313,9 @@ export default function App() {
           </div>
 
           <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] overflow-hidden">
-            <div className="bg-gradient-to-r from-[#3b82f6] to-[#8b5cf6] p-4 grid grid-cols-12 gap-4 text-white font-bold">
-              <div className="col-span-4 px-4">학사일자</div>
-              <div className="col-span-8 px-4">행사명</div>
+            <div className="bg-gradient-to-r from-[#3b82f6] to-[#8b5cf6] px-3 py-4 md:p-4 grid grid-cols-12 gap-2 md:gap-4 text-white font-bold">
+              <div className="col-span-5 md:col-span-4 px-1 md:px-4">학사일자</div>
+              <div className="col-span-7 md:col-span-8 px-1 md:px-4">행사명</div>
             </div>
             <div className="divide-y divide-[#f1f5f9]">
               {isLoadingAcademic ? (
@@ -2338,10 +2339,10 @@ export default function App() {
                       animate={{ opacity: 1 }}
                       transition={{ delay: idx * 0.05 }}
                       key={idx} 
-                      className="grid grid-cols-12 gap-4 px-5 py-3 hover:bg-slate-50 transition-colors"
+                      className="grid grid-cols-12 gap-2 md:gap-4 px-3 md:px-5 py-3 hover:bg-slate-50 transition-colors"
                     >
-                      <div className="col-span-4 px-4 font-bold text-[#0f172a]">{formattedDate}</div>
-                      <div className="col-span-8 px-4 font-medium text-[#334155]">{item.EVENT_NM}</div>
+                      <div className="col-span-5 md:col-span-4 px-1 md:px-4 font-bold text-[#0f172a] max-md:text-sm whitespace-nowrap">{formattedDate}</div>
+                      <div className="col-span-7 md:col-span-8 px-1 md:px-4 font-medium text-[#334155]">{item.EVENT_NM}</div>
                     </motion.div>
                   );
                 })

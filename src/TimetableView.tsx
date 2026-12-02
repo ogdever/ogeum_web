@@ -51,9 +51,9 @@ const TimetableView: React.FC<Props> = ({ onClose }) => {
   ];
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8">
+    <div className="max-w-6xl mx-auto px-0 py-2 md:px-4 md:py-8">
       <div className="bg-white rounded-3xl shadow-xl border border-[#e2e8f0] overflow-hidden">
-        <div className="bg-[#0f172a] p-6 text-white flex items-center justify-between">
+        <div className="bg-[#0f172a] p-4 md:p-6 text-white flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="bg-blue-500/20 p-2 rounded-xl">
               <CalendarDays size={24} className="text-blue-400" />
@@ -68,11 +68,11 @@ const TimetableView: React.FC<Props> = ({ onClose }) => {
           </button>
         </div>
 
-        <div className="p-8 space-y-8">
+        <div className="p-5 md:p-8 space-y-6 md:space-y-8">
           {/* 학교코드 안내 */}
           <div className="flex flex-col items-center gap-3 text-center">
             <p className="text-sm text-slate-500">처음 접속하면 아래 학교코드를 입력하고 [설정]을 누르세요.</p>
-            <div className="inline-flex items-center gap-3 px-5 py-3 rounded-2xl bg-slate-50 border border-[#e2e8f0]">
+            <div className="inline-flex items-center gap-2 md:gap-3 px-4 md:px-5 py-3 rounded-2xl whitespace-nowrap bg-slate-50 border border-[#e2e8f0]">
               <span className="text-sm text-slate-500 font-bold">학교코드</span>
               <span className="text-2xl font-black tracking-widest text-[#0f172a]">{COMCIGAN_SCHOOL_CODE}</span>
               <button
@@ -91,7 +91,7 @@ const TimetableView: React.FC<Props> = ({ onClose }) => {
               <button
                 key={card.key}
                 onClick={() => openLink(card.url)}
-                className="group text-left rounded-3xl border border-[#e2e8f0] bg-white p-7 hover:border-[#3b82f6] hover:shadow-lg hover:shadow-blue-50 transition-all"
+                className="group text-left rounded-3xl border border-[#e2e8f0] bg-white p-5 md:p-7 hover:border-[#3b82f6] hover:shadow-lg hover:shadow-blue-50 transition-all"
               >
                 <div className="w-14 h-14 rounded-2xl bg-blue-50 text-[#3b82f6] flex items-center justify-center group-hover:bg-[#3b82f6] group-hover:text-white transition-colors">
                   {card.icon}

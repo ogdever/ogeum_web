@@ -427,9 +427,9 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8">
+    <div className="max-w-6xl mx-auto px-0 py-2 md:px-4 md:py-8">
       <div className="bg-white rounded-3xl shadow-xl border border-[#e2e8f0] overflow-hidden">
-        <div className="bg-[#0f172a] p-6 text-white flex items-center justify-between">
+        <div className="bg-[#0f172a] p-4 md:p-6 text-white flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="bg-blue-500/20 p-2 rounded-xl">
               <FileText size={24} className="text-blue-400" />
@@ -450,6 +450,7 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
           </button>
         </div>
 
+        <p className="md:hidden px-4 pt-3 text-xs text-slate-400">← 표를 옆으로 밀면 다른 항목도 볼 수 있습니다.</p>
         <div className="overflow-x-auto">
           {isLoading ? (
             <p className="px-6 py-12 text-center text-slate-400">불러오는 중...</p>
@@ -460,7 +461,7 @@ const LettersView: React.FC<Props> = ({ onClose }) => {
               {listMode === 'active' ? '등록된 가정통신문이 없습니다.' : '완료된 가정통신문이 없습니다.'}
             </p>
           ) : (
-            <table className="w-full text-left border-collapse table-fixed">
+            <table className="w-full text-left border-collapse table-fixed max-md:min-w-[1060px]">
               <thead className="sticky top-0 z-10">
                 <tr className="bg-slate-50 border-b border-slate-100">
                   <th className="w-[100px] px-5 py-3 text-xs font-bold text-slate-500 text-center">학년도</th>
