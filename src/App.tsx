@@ -1930,7 +1930,7 @@ export default function App() {
                   </div>
                   <h3 className="text-xl font-bold text-[#0f172a]">기자재 수리신청</h3>
                 </div>
-                <button onClick={() => { setIsRepairModalOpen(false); setView('main'); }} className="text-[#94a3b8] hover:text-[#1e293b]">
+                <button onClick={() => { setIsRepairModalOpen(false); }} className="text-[#94a3b8] hover:text-[#1e293b]">
                   <X size={24} />
                 </button>
               </div>
@@ -1998,7 +1998,7 @@ export default function App() {
                 <div className="flex gap-3 pt-2">
                   <button
                     type="button"
-                    onClick={() => { setIsRepairModalOpen(false); setView('main'); }}
+                    onClick={() => { setIsRepairModalOpen(false); }}
                     className="flex-1 px-6 py-3 rounded-xl font-bold border border-[#e2e8f0] text-[#64748b] hover:bg-[#f8fafc] transition-colors"
                   >
                     취소

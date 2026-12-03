@@ -436,6 +436,8 @@ app.delete("/api/repairs/:id", asyncHandler(async (req, res) => {
 
 // ── 방송사용신청 ─────────────────────────────────────────────
 const BROADCAST_PERIODS = ["조회", "1교시", "2교시", "3교시", "4교시", "점심시간", "5교시", "6교시", "7교시", "종례"];
+// 예전 교시 이름 (12/1 이전에 배포된 데스크톱 앱이 보내는 값) → 현재 이름
+const LEGACY_BROADCAST_PERIODS: Record<string, string> = { 조회시간: "조회", 종례시간: "종례" };
 const BROADCAST_LOCATIONS = ["1층 방송실", "소강당", "대강당", "운동장"];
 const BROADCAST_PREP_ITEMS = ["마이크 1개", "마이크 2개", "PPT교육", "동영상 교육", "부스용 카메라", "빔프로젝터", "노트북", "리허설 여부"];
 const BROADCAST_COLUMNS = "id, dept_code, dept_name, applicant, event_name, broadcast_date, period, location, prep_items, notes, request_date, is_completed, completed_at, created_at";
@@ -459,7 +461,8 @@ const normalizeBroadcastInput = (body: any): { data?: Record<string, string | nu
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data.broadcast_date)) return { error: "방송일자를 선택해 주세요." };
   // 교시는 여러 개 선택 가능: "조회, 1교시" 형식으로 저장 (교시 순서로 정렬)
-  const periods = data.period.split(",").map((p) => p.trim()).filter(Boolean);
+  const periods = data.period.split(",").map((p) => p.trim()).filter(Boolean)
+    .map((p) => LEGACY_BROADCAST_PERIODS[p] || p);
   if (periods.length === 0 || periods.some((p) => !BROADCAST_PERIODS.includes(p))) return { error: "교시를 선택해 주세요." };
   data.period = BROADCAST_PERIODS.filter((p) => periods.includes(p)).join(", ");
   if (!BROADCAST_LOCATIONS.includes(data.location) && !/^기타(: .+)?$/s.test(data.location)) {
@@ -533,11 +536,15 @@ const normalizeLetterInput = (body: any): { data?: Record<string, any>; error?: 
   if (typeof body?.has_survey !== "boolean") return { error: "설문 유/무를 선택해 주세요." };
   if (!publisher) return { error: "발행인을 입력해 주세요." };
   // 종이 인쇄 필요 학년: "전학년" 이거나 1~3학년 중 복수 선택 (없으면 빈 값) + 기타
-  const rawGrades: string[] = Array.isArray(body?.print_grades) ? body.print_grades.map((g: unknown) => String(g)) : [];
+  let rawGrades: string[] = Array.isArray(body?.print_grades) ? body.print_grades.map((g: unknown) => String(g)) : [];
+  // 예전 데스크톱 앱은 저장된 "기타: 내용"을 학년 목록에 그대로 넣어 보낸다 → 기타 내용으로 옮김
+  const legacyOtherIdx = rawGrades.findIndex((g) => g.startsWith("기타:"));
+  const legacyOther = legacyOtherIdx === -1 ? null : rawGrades.slice(legacyOtherIdx).join(",").replace(/^기타:\s*/, "");
+  if (legacyOtherIdx !== -1) rawGrades = rawGrades.slice(0, legacyOtherIdx);
   if (rawGrades.some((g) => g !== "전학년" && !LETTER_PRINT_GRADES.includes(g))) return { error: "종이 인쇄 학년을 확인해 주세요." };
   const gradesPart = rawGrades.includes("전학년") ? "전학년" : LETTER_PRINT_GRADES.filter((g) => rawGrades.includes(g)).join(",");
   // 종이인쇄 기타: null/미전송 = 미체크, 문자열 = 체크 (내용 필수, 줄바꿈 제거, 100자). 저장 시 맨 뒤에 "기타: 내용"
-  const rawOther = body?.print_other;
+  const rawOther = body?.print_other ?? legacyOther;
   const printOther = rawOther === null || rawOther === undefined ? null : String(rawOther).replace(/\s+/g, " ").trim().slice(0, 100);
   if (printOther !== null && !printOther) return { error: "종이인쇄 기타 내용을 입력해 주세요." };
   const print_grades = printOther !== null ? [gradesPart, `기타: ${printOther}`].filter(Boolean).join(",") : gradesPart;
