@@ -1439,7 +1439,14 @@ export default function App() {
                 </tr>
               ) : (
                 pagedRepairs.map((repair) => (
-                  <tr key={repair.id} className="hover:bg-slate-50/50 transition-colors">
+                  <tr
+                    key={repair.id}
+                    onClick={() => {
+                      setRepairEditData(repair);
+                      setIsRepairModalOpen(true);
+                    }}
+                    className="cursor-pointer hover:bg-blue-50/60 transition-colors"
+                  >
                     <td className="px-6 py-1.5 text-sm text-slate-600 font-medium">{repair.date.replace(/-/g, '.')}</td>
                     <td className="px-6 py-1.5 text-sm text-slate-900 font-bold">{repair.content}</td>
                     <td className="px-6 py-1.5 text-sm text-slate-600">{repair.location}</td>
@@ -1450,10 +1457,10 @@ export default function App() {
                         type="button"
                         role="checkbox"
                         aria-checked={repair.is_completed}
-                        onClick={() => handleToggleRepair(repair, !repair.is_completed)}
+                        onClick={(e) => { e.stopPropagation(); handleToggleRepair(repair, !repair.is_completed); }}
                         disabled={completingRepairId === repair.id}
                         title={repair.is_completed ? '체크를 풀면 신청 현황으로 돌아갑니다' : '체크하면 완료된 기자재 수리건으로 이동합니다'}
-                        className={`p-1 rounded-md transition-colors disabled:opacity-40 ${
+                        className={`cursor-pointer p-1 rounded-md transition-colors disabled:opacity-40 ${
                           repair.is_completed ? 'text-green-600 hover:bg-green-50' : 'text-slate-300 hover:text-slate-400 hover:bg-slate-100'
                         }`}
                       >
@@ -1462,19 +1469,20 @@ export default function App() {
                     </td>
                     <td className="px-6 py-1.5 text-right">
                       <button 
-                        onClick={() => {
+                        onClick={(e) => {
+                          e.stopPropagation();
                           setRepairEditData(repair);
                           setIsRepairModalOpen(true);
                         }}
-                        className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                        className="cursor-pointer p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                       >
                         <Edit3 size={18} />
                       </button>
                     </td>
                     <td className="px-6 py-1.5 text-right">
                       <button
-                        onClick={() => handleOpenRepairerModal(repair)}
-                        className={`p-1.5 rounded-lg transition-colors ${repair.repairer_note ? 'text-emerald-600 hover:bg-emerald-50' : 'text-slate-400 hover:bg-slate-100'}`}
+                        onClick={(e) => { e.stopPropagation(); handleOpenRepairerModal(repair); }}
+                        className={`cursor-pointer p-1.5 rounded-lg transition-colors ${repair.repairer_note ? 'text-emerald-600 hover:bg-emerald-50' : 'text-slate-400 hover:bg-slate-100'}`}
                         title={repair.repairer_note ? '수리자 내용 수정' : '수리자 내용 입력'}
                       >
                         <MessageSquare size={18} />
