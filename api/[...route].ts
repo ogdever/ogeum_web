@@ -160,6 +160,8 @@ const normalizeBroadcastInput = (body: any): { data?: Record<string, string | nu
 	if (rawPrep.some((x) => x !== "전체" && !BROADCAST_PREP_ITEMS.includes(x))) return { error: "방송준비 필요사항을 확인해 주세요." };
 	if (rawPrep.includes("마이크 1개") && rawPrep.includes("마이크 2개")) return { error: "마이크는 1개 또는 2개 중 하나만 선택해 주세요." };
 	const prep_items = rawPrep.includes("전체") ? "전체" : BROADCAST_PREP_ITEMS.filter((x) => rawPrep.includes(x)).join(",");
+	// 예전 데스크톱 앱은 prep_items를 보내지 않는다 → 수정 시 기존 값을 지우지 않도록 아예 빼고 저장
+	if (body?.prep_items === undefined) return { data: { ...data, request_date: data.request_date || null } };
 	return { data: { ...data, prep_items, request_date: data.request_date || null } };
 };
 
