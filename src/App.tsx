@@ -2282,7 +2282,15 @@ export default function App() {
         <div className="max-w-7xl mx-auto flex-1 w-full min-w-0">
           {renderHeader('OGEUM NEST', () => setView('main'))}
           
-          <div className="bg-white rounded-2xl shadow-sm border border-[#e2e8f0] p-8 mb-8">
+          <div className="relative bg-white rounded-2xl shadow-sm border border-[#e2e8f0] p-8 mb-8">
+            <button
+              onClick={() => setView('main')}
+              aria-label="홈으로"
+              title="홈으로"
+              className="absolute top-3 right-3 p-1.5 rounded-full text-[#94a3b8] hover:text-[#1e293b] hover:bg-slate-100 transition-colors"
+            >
+              <X size={18} />
+            </button>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
               <div>
                 <label className="block text-sm font-bold text-[#475569] mb-2">시작일</label>
@@ -2377,9 +2385,19 @@ export default function App() {
               <h2 className="text-3xl font-black text-[#0f172a] mb-2 tracking-tight">금주의 급식</h2>
               <p className="text-[#64748b] font-medium">조회 결과 ({meals.length}건)</p>
             </div>
-            <div className="bg-white px-4 py-2 rounded-xl shadow-sm border border-[#e2e8f0] flex items-center gap-2 text-sm">
-              <span className="text-[#64748b]">기준일:</span>
-              <span className="font-bold text-[#0f172a]">{formatDate(selectedDate)}</span>
+            <div className="flex items-center gap-2">
+              <div className="bg-white px-4 py-2 rounded-xl shadow-sm border border-[#e2e8f0] flex items-center gap-2 text-sm">
+                <span className="text-[#64748b]">기준일:</span>
+                <span className="font-bold text-[#0f172a]">{formatDate(selectedDate)}</span>
+              </div>
+              <button
+                onClick={() => setView('main')}
+                aria-label="홈으로"
+                title="홈으로"
+                className="p-1.5 rounded-full text-[#94a3b8] hover:text-[#1e293b] hover:bg-slate-100 transition-colors"
+              >
+                <X size={18} />
+              </button>
             </div>
           </div>
 
